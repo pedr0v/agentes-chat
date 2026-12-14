@@ -534,6 +534,7 @@ import {
   budgetUsedPercent,
   continuesPastPlan,
   cutTurnMayMoveAccount,
+  cutWorkUnknown,
   isLongWork,
   joinUsageNote,
   LINE_SAFETY_MS,
@@ -1061,7 +1062,10 @@ export interface Transcript {
     drops: number;
     early?: number;
     cause?: "restart" | "plan_limit";
-    /** Persisted for a plan cut: only a known cut may move to a fresh account session on a later claim. */
+    /**
+     * Persisted for a plan cut: only a known cut may move to a fresh account session on a later claim. `false` is
+     * carried by every later rewrite of the cut (its computer, our server, the plan again) until the turn finishes.
+     */
     knownWhatRan?: boolean;
   };
   /** What the computer brain's turn under way was asked: a turn cut by a crash is sent again with it. */
@@ -3932,7 +3936,7 @@ async function executeRunInner(
           )
         : null;
     const cut = transcript.interruptedTurn;
-    const stays = turnStaysOnItsComputer(cut?.executed.length ?? 0, cut?.cause);
+    const stays = turnStaysOnItsComputer(cut?.executed.length ?? 0, cut?.cause, cut?.knownWhatRan);
     if (there && (stays || !there.unavailable || !NO_AI_CODES.has(there.unavailable.code))) brainPlan = there;
     else {
       const fresh = Bun.randomUUIDv7();
@@ -4628,7 +4632,11 @@ async function executeRunInner(
       plan.session?.codeSession ||
       isRightHand(agent) ||
       transcript.spill ||
-      turnStaysOnItsComputer(transcript.interruptedTurn?.executed.length ?? 0, transcript.interruptedTurn?.cause)
+      turnStaysOnItsComputer(
+        transcript.interruptedTurn?.executed.length ?? 0,
+        transcript.interruptedTurn?.cause,
+        transcript.interruptedTurn?.knownWhatRan,
+      )
     )
       return false;
     if ((await agentRepositoryList(db, run.orgId, agent.id)).length > 0) return false;
@@ -4741,7 +4749,11 @@ async function executeRunInner(
       if (back) return "back";
     }
     // Only the computer that cut the turn may finish it, so the run waits for it.
-    const onlyThisComputer = turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause);
+    const onlyThisComputer = turnStaysOnItsComputer(
+      t.interruptedTurn?.executed.length ?? 0,
+      t.interruptedTurn?.cause,
+      t.interruptedTurn?.knownWhatRan,
+    );
     // The team's right hand on a plan (ADR 0137 §7, amended 2026-11-15): with no next account of the person it answers
     // (above), the workspace's key takes the turn over when it can (its reply gets one line saying so); else one line
     // says why. Only waiting its turn for room stays a wait.
@@ -5335,6 +5347,8 @@ async function executeRunInner(
       drops: (prev?.drops ?? 0) + (serverStop || early ? 0 : 1),
       ...(earlyDrops > 0 ? { early: earlyDrops } : {}),
       ...(serverStop ? { cause: "restart" as const } : {}),
+      // An earlier attempt's unlisted work outlives the drop: the turn still never leaves its session.
+      ...(cutWorkUnknown(prev) ? { knownWhatRan: false } : {}),
     };
     const waitId = Bun.randomUUIDv7();
     t.waitingForBrain = { kind: from, machineId, code: "machine_dropped", waitId, at: Date.now() };
@@ -6073,6 +6087,7 @@ async function executeRunInner(
       const cut = turnStaysOnItsComputer(
         transcript.interruptedTurn?.executed.length ?? 0,
         transcript.interruptedTurn?.cause,
+        transcript.interruptedTurn?.knownWhatRan,
       );
       if (pause?.source === "plan" && moved && !cut) {
         triedThisClaim.delete(moved.from);
@@ -6902,9 +6917,7 @@ async function executeRunInner(
           ) {
             const prev = transcript.interruptedTurn;
             // A later attempt's report can't account for unreported work from an earlier attempt of this turn.
-            const knownWhatRan =
-              (prev?.cause !== "plan_limit" || prev.knownWhatRan === true) &&
-              (error.worked !== undefined || executed.length > 0);
+            const knownWhatRan = !cutWorkUnknown(prev) && (error.worked !== undefined || executed.length > 0);
             const cut: NonNullable<Transcript["interruptedTurn"]> = {
               prompt: prev?.prompt ?? prompt,
               executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],

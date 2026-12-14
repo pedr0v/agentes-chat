@@ -27,7 +27,7 @@ import {
 } from "./runs";
 import { linesSaid, withoutSaidNow } from "./say-now";
 import { cancelSecretRequests, publishSecret, syncSecretMessage } from "./secrets";
-import { USAGE_WAIT_CODES } from "./usage-pause";
+import { cutWorkUnknown, USAGE_WAIT_CODES } from "./usage-pause";
 import { endWork } from "./works";
 
 const { agentRuns, agentRunSteps, outbox, channels, approvals } = schema;
@@ -246,6 +246,8 @@ async function resume(db: Database, run: AgentRun, at: SweepTime, ran: string[])
         drops: prev?.drops ?? 0,
         ...(prev?.early ? { early: prev.early } : {}),
         cause: "restart",
+        // An earlier attempt's unlisted work outlives the restart: the turn still never leaves its session.
+        ...(cutWorkUnknown(prev) ? { knownWhatRan: false } : {}),
       };
       await tx
         .update(agentRuns)

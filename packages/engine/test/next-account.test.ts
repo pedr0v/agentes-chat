@@ -22,6 +22,7 @@ import {
   pauseContinuesPastPlan,
   postPersonMessage,
   RESUME_AFTER_MS,
+  recoverStaleRuns,
   runErrorDetail,
   runRoutineNow,
   STAND_IN_LINE,
@@ -855,6 +856,119 @@ test("an early wake keeps a cut with unknown work on its account until the same 
   expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1]);
   expect(seen[1]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
   expect((await runs(fx))[0]?.status).toBe("done");
+});
+
+type Cut = { interruptedTurn?: { cause?: string; knownWhatRan?: boolean } };
+const cutOf = (run: { transcript: unknown } | undefined) => (run?.transcript as Cut | undefined)?.interruptedTurn;
+
+for (const [interruption, serverStop, legacy] of [
+  ["a computer disconnect", false, false],
+  ["a server restart", true, false],
+  ["a server restart of a stored cut without the flag", true, true],
+] as const) {
+  test(`a later reported cut still waits on its own session after ${interruption} during an unknown cut's resume`, async () => {
+    const { fx, machineId, account } = await world();
+    await account(OWN2, fx.owner.id);
+    const { brain, seen } = scripted((n) => {
+      if (n === 1) return [{ type: "error", code: "machine_offline", message: "The computer went away", serverStop }];
+      if (n !== 0 && n !== 2) return answers;
+      return [
+        answers[0] as BrainEvent,
+        { type: "limit", resetsAt: iso(3600_000) },
+        { type: "error", code: "plan_limit", message: "You've hit your limit", ...(n === 2 ? { worked: true } : {}) },
+      ];
+    });
+    const handlers = handlersWith(fx, brain);
+    const key = usageWaitKey({ code: "plan_limit", machineId, kind: "claude_code", accountId: OWN1 });
+    await ask(fx);
+    await drainOutbox(fx.db, handlers);
+    const [first] = await runs(fx);
+    if (!first) throw new Error("no run");
+    expect(first.status).toBe("waiting_input");
+    expect(seen.map((t) => t.account?.id)).toEqual([OWN1]);
+    expect(await notes(fx, "plan_limit_cut")).toHaveLength(1);
+
+    if (legacy) {
+      const transcript = first.transcript as { interruptedTurn: { knownWhatRan?: boolean } };
+      delete transcript.interruptedTurn.knownWhatRan;
+      await fx.db.update(schema.agentRuns).set({ transcript }).where(eq(schema.agentRuns.id, first.id));
+    }
+
+    const reset = async () => {
+      clearPlanLimits();
+      expect(await wakePlanWaits(fx.db, fx.org.id, key, seen[0]?.model ?? null)).toEqual([first.id]);
+      await drainOutbox(fx.db, handlers);
+    };
+    // A resets, its resumed session drops, and it comes back on the same session. Now only this attempt
+    // reports `worked`: it says nothing about the original attempt.
+    await reset();
+    expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1, OWN1]);
+    const sessionId = seen[0]?.session?.id;
+    expect(seen[1]?.session).toMatchObject({ id: sessionId, resume: true });
+    expect(seen[2]?.session).toMatchObject({ id: sessionId, resume: true });
+    const [second] = await runs(fx);
+    expect(second?.status).toBe("waiting_input");
+    expect(moveOf(second)).toBeUndefined();
+    expect(switchOf(second)).toBeUndefined();
+    expect(cutOf(second)).toMatchObject({ cause: "plan_limit", knownWhatRan: false });
+
+    await reset();
+    expect(seen[3]?.account?.id).toBe(OWN1);
+    expect(seen[3]?.session).toMatchObject({ id: sessionId, resume: true });
+    expect((await runs(fx))[0]?.status).toBe("done");
+  });
+}
+
+test("a server that dies during an unknown cut's resume keeps the turn on its session through recovery", async () => {
+  const { fx, account } = await world();
+  await account(OWN2, fx.owner.id);
+  const { brain, seen } = scripted((n) =>
+    n < 2
+      ? [
+          answers[0] as BrainEvent,
+          { type: "limit", resetsAt: iso(3600_000) },
+          // Only the attempt after the crash reports `worked`: it says nothing about the original attempt.
+          { type: "error", code: "plan_limit", message: "You've hit your limit", ...(n === 1 ? { worked: true } : {}) },
+        ]
+      : answers,
+  );
+  const handlers = handlersWith(fx, brain);
+  await ask(fx);
+  await drainOutbox(fx.db, handlers);
+  const [first] = await runs(fx);
+  if (!first) throw new Error("no run");
+  expect(first.status).toBe("waiting_input");
+  expect(cutOf(first)).toMatchObject({ cause: "plan_limit", knownWhatRan: false });
+
+  // The reset's claim took the turn up again and its server died mid-turn: the run is left running, its beat stale.
+  const transcript = { ...(first.transcript as Record<string, unknown>) };
+  delete transcript.waitingForBrain;
+  const long = new Date(Date.now() - 10 * 60_000);
+  await fx.db
+    .update(schema.agentRuns)
+    .set({ status: "running", startedAt: long, heartbeatAt: long, transcript })
+    .where(eq(schema.agentRuns.id, first.id));
+  expect((await recoverStaleRuns({ db: fx.db, pubsub: fx.pubsub })).resumed).toEqual([first.id]);
+  const [recovered] = await runs(fx);
+  expect(cutOf(recovered)).toMatchObject({ cause: "restart", knownWhatRan: false });
+
+  clearPlanLimits();
+  await drainOutbox(fx.db, handlers);
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1]);
+  expect(seen[1]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
+  const [parked] = await runs(fx);
+  expect(parked?.status).toBe("waiting_input");
+  expect(moveOf(parked)).toBeUndefined();
+  expect(switchOf(parked)).toBeUndefined();
+  expect(cutOf(parked)).toMatchObject({ cause: "plan_limit", knownWhatRan: false });
+
+  clearPlanLimits();
+  await drainOutbox(fx.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1, OWN1]);
+  expect(seen[2]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
+  const [done] = await runs(fx);
+  expect(done?.status).toBe("done");
+  expect(cutOf(done)).toBeUndefined();
 });
 
 test("a cut the runner reported can move at the first reset even with no tool calls to list", async () => {
