@@ -1,7 +1,7 @@
 use std::{env::current_dir, ptr::null_mut};
 
 use objc2::{DeclaredClass, rc::Retained, runtime::ProtocolObject};
-use objc2_foundation::{NSData, NSError, NSString, NSURL, NSURLResponse};
+use objc2_foundation::{NSError, NSString, NSURL, NSURLResponse};
 use objc2_web_kit::{WKDownload, WKNavigationAction, WKNavigationResponse};
 
 #[cfg(target_os = "ios")]
@@ -127,7 +127,6 @@ pub(crate) fn download_did_fail(
   this: &WryDownloadDelegate,
   download: &WKDownload,
   error: &NSError,
-  _resume_data: &NSData,
 ) {
   unsafe {
     #[cfg(debug_assertions)]

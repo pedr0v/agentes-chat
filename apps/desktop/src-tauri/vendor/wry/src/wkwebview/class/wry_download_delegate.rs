@@ -47,8 +47,8 @@ define_class!(
     }
 
     #[unsafe(method(download:didFailWithError:resumeData:))]
-    fn download_did_fail(&self, download: &WKDownload, error: &NSError, resume_data: &NSData) {
-      download_did_fail(self, download, error, resume_data);
+    fn download_did_fail(&self, download: &WKDownload, error: &NSError, _: Option<&NSData>) {
+      download_did_fail(self, download, error);
     }
   }
 );
