@@ -1376,6 +1376,18 @@ export const turnStaysOnItsComputer = (executed: number, cause: string | null | 
   executed > 0 || cause === "plan_limit";
 
 /**
+ * Whether a run may go on with the next account of its order (ADR 0041 §6, amended 2026-12-14) though its last turn was
+ * cut off: a turn its plan's limit cut (`cause` `plan_limit`) goes on at its plan's limit (`move` `limit`) with the next
+ * account on the same computer, whose disk holds what it did, in a fresh session told what already ran. A turn its
+ * computer dropped or our server cut stays with its own session, and no other cause moves a cut turn.
+ */
+export const cutTurnMayMoveAccount = (
+  executed: number,
+  cause: string | null | undefined,
+  move: "limit" | "line" | "extra" | "busy" | "signed_out" | "not_shared",
+) => !turnStaysOnItsComputer(executed, cause) || (cause === "plan_limit" && move === "limit");
+
+/**
  * Agents with a run waiting on one of these accounts: one it moved to at its plan's limit (`Transcript.accountMove`),
  * or the plan whose limit it is parked on (`usageWaitKey`), whatever the agent itself points at (the right hand on a
  * plan that serves its person, a run of an agent whose account changed since). When that account goes or stops serving

@@ -533,6 +533,7 @@ import { slowMarks, type TurnTrace, turnRecorder } from "./turn-trace";
 import {
   budgetUsedPercent,
   continuesPastPlan,
+  cutTurnMayMoveAccount,
   isLongWork,
   joinUsageNote,
   LINE_SAFETY_MS,
@@ -4448,7 +4449,10 @@ async function executeRunInner(
     const session = plan.session?.id;
     if (plan.kind === "model" || !session || notedFor === session) return;
     const done = await doneInRun();
-    if (run.turns === 0 && done.length === 0) return;
+    // A turn its plan cut after it worked did something, though its CLI's own tools aren't steps of the run: its
+    // prompt (`interruptedTurnPrompt`) names what they ran.
+    const cut = (transcript as Transcript).interruptedTurn?.cause === "plan_limit";
+    if (run.turns === 0 && done.length === 0 && !cut) return;
     notedFor = session;
     // A note an earlier move left on a prompt that never went through is replaced: never two of them stacked.
     const before = nextPrompt?.startsWith(MOVED_NOTE_HEAD)
@@ -4523,7 +4527,7 @@ async function executeRunInner(
     const home = plan.account;
     const homeMachine = plan.session?.machineId;
     if (plan.kind === "model" || t.spill) return null;
-    if (turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause)) return null;
+    if (!cutTurnMayMoveAccount(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause, cause)) return null;
     const homeId = home?.id ?? OWN_SIGN_IN;
     const prev = t.accountMove;
     const own = prev?.from ?? homeId;
@@ -6883,8 +6887,10 @@ async function executeRunInner(
               run.channelId,
             ).catch(() => {});
           // The plan refused the rest of a turn that worked (the runner says so; an older one is taken as having
-          // worked): never ended there nor handed to the API, which can't see what it did. It waits for the plan and
-          // the same session finishes the turn.
+          // worked): never ended there nor handed to the API, which can't see what it did. The next account of the
+          // order on the same computer finishes it (ADR 0041 §6, amended 2026-12-14), in a fresh session told what the
+          // turn already ran, with the same disk under it. With none free, or the agent pinned to its account, it
+          // waits for the plan and the same session finishes the turn.
           if (
             machineId &&
             error instanceof BrainFailure &&
@@ -6892,14 +6898,38 @@ async function executeRunInner(
             (error.worked !== false || executed.length > 0)
           ) {
             const prev = transcript.interruptedTurn;
-            transcript.interruptedTurn = {
+            const cut: NonNullable<Transcript["interruptedTurn"]> = {
               prompt: prev?.prompt ?? prompt,
               executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],
               drops: prev?.drops ?? 0,
               ...(prev?.early ? { early: prev.early } : {}),
               cause: "plan_limit",
             };
-            return waitForUsage({ code: "plan_limit", message: error.message, ...(await refusalOf(machineId, error)) });
+            transcript.interruptedTurn = cut;
+            const refusal = await refusalOf(machineId, error);
+            // One model's own limit isn't the account's: another account would hit the same one.
+            const next = refusal.scope
+              ? null
+              : await (async () => {
+                  const before = nextPrompt;
+                  nextPrompt = interruptedTurnPrompt(cut);
+                  const found = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined);
+                  if (!found?.plan) nextPrompt = before;
+                  return found;
+                })();
+            if (next?.plan) continue;
+            // Every account of the order at its limit: woken at the first reset of them, which takes the turn then.
+            const all = next && next.chain > 1 ? next : null;
+            const resetsAt = [refusal.resetsAt, all?.resetsAt]
+              .filter((at): at is string => Boolean(at))
+              .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+            return waitForUsage({
+              code: "plan_limit",
+              message: error.message,
+              ...refusal,
+              ...(resetsAt ? { resetsAt } : {}),
+              ...(all ? { chain: all.chain } : {}),
+            });
           }
           // The right hand's CLI killed at a tool of its own (ADR 0137 §4): nothing of that turn is posted, only its
           // DM's line (`brainUnavailable`), whatever it did through the bridge before.

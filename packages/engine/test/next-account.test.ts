@@ -717,17 +717,17 @@ for (const [cause, failure] of [
   });
 }
 
-test("a turn the plan cut after it worked waits on its own account: a fresh session couldn't see what it did", async () => {
-  const { fx, account } = await world();
-  await account(OWN2, fx.owner.id);
-  const { brain, seen } = scripted((n) =>
+/** A first turn that runs a command and then is cut by its plan's limit; every later turn answers. */
+const ranThenCut = () =>
+  scripted((n) =>
     n === 0
       ? [
+          { type: "usage", input: 100, output: 10, source: "plan", model: "sonnet" },
           {
             type: "tool_call",
             id: "c1",
             name: "Bash",
-            input: { command: "git push origin main" },
+            input: { command: "bun run build" },
             executed: { content: "ok" },
           },
           { type: "limit", resetsAt: iso(3600_000) },
@@ -735,6 +735,58 @@ test("a turn the plan cut after it worked waits on its own account: a fresh sess
         ]
       : answers,
   );
+
+test("a turn the plan cut after it worked goes on with the next account on its computer, told what it already ran", async () => {
+  const { fx, account } = await world();
+  await account(OWN2, fx.owner.id);
+  const { brain, seen } = ranThenCut();
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  // No pause: the same claim goes on with the next account of the order, on the same computer.
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN2]);
+  expect(seen[1]?.session?.machineId).toBe(seen[0]?.session?.machineId ?? "");
+  // A fresh session there: the cut one lives in the other account's folder.
+  expect(seen[1]?.session?.resume).toBe(false);
+  expect(seen[1]?.session?.id).not.toBe(seen[0]?.session?.id ?? "");
+  const [run] = await runs(fx);
+  expect(run?.status).toBe("done");
+  expect(switchOf(run)).toMatchObject({ from: { id: OWN1 }, to: { id: OWN2 }, cause: "limit" });
+  // Its first prompt says it is a fresh session, what the cut turn already ran, and what it was asked.
+  const prompt = await turnPrompt(fx);
+  expect(prompt).toContain("Your plan's account hit its limit");
+  expect(prompt).toContain("the plan's usage limit was reached");
+  expect(prompt).toContain("do not repeat: Bash (bun run build)");
+  expect(prompt).toContain("@dev oi");
+  expect(await notes(fx, "plan_limit_cut")).toHaveLength(0);
+  expect(await movedLines(fx)).toHaveLength(0);
+  expect((await agentRow(fx))?.brainAccountId).toBe(OWN1);
+});
+
+test("a turn the plan cut after it worked, every other account at its limit: it waits on its own, and that session finishes it", async () => {
+  const { fx, account, usage } = await world();
+  await account(OWN2, fx.owner.id);
+  await usage(OWN2, 100, iso(5 * 3600_000));
+  const { brain, seen } = ranThenCut();
+  await ask(fx);
+  const handlers = handlersWith(fx, brain);
+  await drainOutbox(fx.db, handlers);
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1]);
+  const [run] = await runs(fx);
+  expect(run?.status).toBe("waiting_input");
+  expect(moveOf(run)).toBeUndefined();
+  expect(await notes(fx, "plan_limit_all_wait")).toHaveLength(1);
+
+  // After the reset it finishes there, in the same session.
+  clearPlanLimits();
+  await drainOutbox(fx.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1]);
+  expect(seen[1]?.session?.id).toBe(seen[0]?.session?.id ?? "");
+});
+
+test("a turn the plan cut after it worked, the agent pinned to its account: it waits for it, as before", async () => {
+  const { fx, account } = await world({ brainAccountPinned: true });
+  await account(OWN2, fx.owner.id);
+  const { brain, seen } = ranThenCut();
   await ask(fx);
   const handlers = handlersWith(fx, brain);
   await drainOutbox(fx.db, handlers);
@@ -744,7 +796,6 @@ test("a turn the plan cut after it worked waits on its own account: a fresh sess
   expect(moveOf(run)).toBeUndefined();
   expect(await notes(fx, "plan_limit_cut")).toHaveLength(1);
 
-  // After the reset it finishes there, in the same session.
   clearPlanLimits();
   await drainOutbox(fx.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
   expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1]);
@@ -755,7 +806,8 @@ test("a run that moved resumes on the account it moved to, in its session there"
   const { fx, account, usage } = await world();
   await account(OWN2, fx.owner.id);
   await usage(OWN1, 100, iso(5 * 3600_000));
-  // On the next account the plan cuts the turn after it worked: it waits there, for that account.
+  // On the next account the plan cuts the turn after it worked: with every account of the order at its limit it
+  // waits there, for that account, and its line says all of them are.
   const { brain, seen } = scripted((n) =>
     n === 0
       ? [
@@ -776,7 +828,7 @@ test("a run that moved resumes on the account it moved to, in its session there"
   expect(await usageQueue(fx.db, fx.owner.id, fx.org.id, fx.agent.id)).toMatchObject({
     reason: "plan",
     account: { id: OWN2, label: "Conta a002" },
-    chain: null,
+    chain: 2,
   });
 
   clearPlanLimits();
