@@ -1031,6 +1031,11 @@ export const desktopEn = {
       failedExpired: "Time to sign in ran out. Try again.",
       failedLogin: "The sign-in didn't finish. Try again.",
       failedError: "Couldn't start the sign-in right now. Try again.",
+      /** "Sign in again" on a signed-out account: the same account signs in again, never a new one. */
+      againTitle: "Sign in to {{account}} again",
+      againDoneTitle: "Signed in again",
+      againDoneBody: "It's the same account: its agents and its place in the order stay as they were.",
+      againFailedTitle: "The account didn't sign in again",
     },
     updates: {
       title: "Updates",

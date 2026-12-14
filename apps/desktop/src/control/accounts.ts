@@ -49,6 +49,8 @@ export type LoginView =
 export interface AccountLoginOptions {
   request: AccountsRequest;
   kind: AccountKind;
+  /** A signed-out account here, signed in to again: the same account (its id, its place in the order, its agents). */
+  again?: string;
   onChange: (view: LoginView) => void;
   intervalMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -61,7 +63,7 @@ export interface AccountLogin {
 }
 
 /**
- * Starts one sign-in and polls it until done, failed or expired. A status request that fails
+ * Starts one sign-in (`again`: to an account already here) and polls it until done, failed or expired. A status request that fails
  * (a slow answer) is asked again on the next tick; the runner expires the sign-in on its own.
  */
 export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
@@ -99,7 +101,7 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
   };
 
   onChange({ phase: "starting" });
-  request({ type: "account.begin", kind })
+  request({ type: "account.begin", kind, ...(options.again ? { again: options.again } : {}) })
     .then((reply) => {
       loginId = reply.loginId;
       if (stopped) {

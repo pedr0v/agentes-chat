@@ -2967,11 +2967,14 @@ export class RunnerDaemon implements RequestObserver {
   /**
    * The app's "Adicionar conta": the CLI's sign-in starts here, opens this
    * computer's browser and finishes by itself; the app polls `account.status`.
+   * `again`: a signed-out account here signs in again in its own folder, so it
+   * stays the same account (its id is the sign-in's), never a new one.
    */
-  async accountBegin(kind: AccountKind): Promise<ControlReplies["account.begin"]> {
+  async accountBegin(kind: AccountKind, again?: string): Promise<ControlReplies["account.begin"]> {
     if (!isAccountKind(kind)) throw new ControlError("bad_request", "Unknown account kind");
-    const loginId = crypto.randomUUID();
-    const r = await this.accounts.begin(kind, loginId);
+    if (again !== undefined && !isAccountId(again)) throw new ControlError("bad_request", "Invalid account id");
+    const loginId = again ?? crypto.randomUUID();
+    const r = again ? await this.accounts.beginAgain(kind, again) : await this.accounts.begin(kind, loginId);
     return { loginId, url: r.url ?? "", ...(r.userCode ? { userCode: r.userCode } : {}) };
   }
 

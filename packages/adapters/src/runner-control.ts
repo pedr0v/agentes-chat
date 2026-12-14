@@ -296,9 +296,12 @@ export type ControlRequest =
    * asks each CLI (cached). `account.begin` starts the CLI's sign-in here: it
    * opens this computer's browser and finishes by itself; poll `account.status`.
    * The server learns about the new account from the next `hello`/status.
+   * `again`: an account here that was signed out, signed in to again in its
+   * own folder (same id, same place in the order, same agents); its sign-in
+   * id is then that account's.
    */
   | { type: "accounts.list" }
-  | { type: "account.begin"; kind: AccountKind }
+  | { type: "account.begin"; kind: AccountKind; again?: string }
   | { type: "account.status"; loginId: string }
   | { type: "account.cancel"; loginId: string }
   | { type: "account.remove"; kind: AccountKind; accountId: string }

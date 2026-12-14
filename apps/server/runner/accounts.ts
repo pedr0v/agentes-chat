@@ -1969,6 +1969,23 @@ export class AccountManager {
   // ── Sign-in ────────────────────────────────────────────────────────────────
 
   /**
+   * The app's "Sign in again" on this computer (`account.begin` with `again`): the CLI's sign-in in the account's own
+   * folder, as the server's `again` does, with what the account already is here: for all agents or not, and (Claude
+   * Code) its email as the login hint. A key account takes a new key from AI accounts instead.
+   */
+  async beginAgain(kind: AccountKind, id: string): Promise<MachineReplies["account"]> {
+    if (!isAccountKind(kind)) throw new RunnerError("bad_request", "Unknown account kind");
+    if (!isAccountId(id)) throw new RunnerError("bad_request", "Invalid account id");
+    const info = (await this.list()).find((a) => a.id === id && a.kind === kind);
+    if (!info) throw new RunnerError("not_found", "That account is no longer on this computer");
+    if (info.provider !== undefined) {
+      throw new RunnerError("bad_request", "A key account takes a new key in AI accounts");
+    }
+    const email = kind === "claude_code" && info.email && isLoginEmail(info.email) ? info.email : undefined;
+    return this.begin(kind, id, true, email, undefined, this.isShared(kind, id));
+  }
+
+  /**
    * Starts the CLI's sign-in in a new folder named `loginId`, or (`again`) in
    * the existing account `loginId` that was signed out: same account, same
    * agents, and its folder stays if this sign-in fails. `email` (Claude Code):

@@ -890,7 +890,11 @@
       "failedTitle": "Het account is niet toegevoegd",
       "failedExpired": "De tijd om in te loggen is op. Probeer het opnieuw.",
       "failedLogin": "Het inloggen is niet afgerond. Probeer het opnieuw.",
-      "failedError": "Inloggen starten lukt nu niet. Probeer het opnieuw."
+      "failedError": "Inloggen starten lukt nu niet. Probeer het opnieuw.",
+      "againTitle": "Opnieuw inloggen bij {{account}}",
+      "againDoneTitle": "Opnieuw ingelogd",
+      "againDoneBody": "Het is hetzelfde account: de agenten en de plek in de volgorde blijven zoals ze waren.",
+      "againFailedTitle": "Het account is niet opnieuw ingelogd"
     },
     "updates": {
       "title": "Updates",

@@ -1469,6 +1469,53 @@ test.if(process.platform !== "win32")(
 );
 
 test.if(process.platform !== "win32")(
+  "accounts: the app signs a signed-out account in again as itself (same id and folder), never as a new one",
+  async () => {
+    const { home } = pairedHome();
+    const fakeCli = [process.execPath, path.join(import.meta.dir, "fake-account-cli.mjs")];
+    // An account whose sign-in ended: its folder stays, signed out.
+    const existing = "0193ffff-0000-7000-8000-000000000004";
+    const dir = path.join(home, "accounts", "codex", existing);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "kept.txt"), "its own files");
+    const c = control(home, { accountCommands: { claude_code: fakeCli, codex: fakeCli } });
+    expect(await c.data({ type: "accounts.list" })).toMatchObject({
+      accounts: [{ id: existing, kind: "codex", loggedIn: false }],
+    });
+
+    const begun = await c.data<{ loginId: string; url: string }>({
+      type: "account.begin",
+      kind: "codex",
+      again: existing,
+    });
+    expect(begun).toMatchObject({ loginId: existing, url: "https://auth.openai.com/codex/device" });
+    let state = "waiting";
+    for (let i = 0; i < 100 && state === "waiting"; i++) {
+      const st = await c.data<{ state: string }>({ type: "account.status", loginId: existing });
+      state = st.state;
+      if (state === "waiting") await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(state).toBe("done");
+    // The same account, signed in, in its own folder: no second one.
+    const listed = await c.data<{ accounts: { id: string; loggedIn: boolean }[] }>({ type: "accounts.list" });
+    expect(listed.accounts).toMatchObject([{ id: existing, loggedIn: true }]);
+    expect(existsSync(path.join(dir, "signed-in"))).toBe(true);
+    expect(existsSync(path.join(dir, "kept.txt"))).toBe(true);
+
+    // An account that isn't here, or an id that isn't one, starts nothing.
+    expect(
+      await c.request({ type: "account.begin", kind: "codex", again: "0193ffff-0000-7000-8000-000000000009" }),
+    ).toMatchObject({ ok: false, error: { code: "not_found" } });
+    expect(await c.request({ type: "account.begin", kind: "codex", again: "../x" })).toMatchObject({
+      ok: false,
+      error: { code: "bad_request" },
+    });
+    expect((await c.data<{ accounts: unknown[] }>({ type: "accounts.list" })).accounts).toHaveLength(1);
+  },
+  20_000,
+);
+
+test.if(process.platform !== "win32")(
   "accounts: a first look that ends after hello went out, before welcome, reaches the server on welcome",
   async () => {
     const { home } = pairedHome();

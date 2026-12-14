@@ -894,7 +894,11 @@
       "failedTitle": "La cuenta no se agregó",
       "failedExpired": "Se acabó el tiempo para iniciar sesión. Inténtalo de nuevo.",
       "failedLogin": "El inicio de sesión no terminó. Inténtalo de nuevo.",
-      "failedError": "No se pudo iniciar sesión ahora. Inténtalo de nuevo."
+      "failedError": "No se pudo iniciar sesión ahora. Inténtalo de nuevo.",
+      "againTitle": "Volver a entrar en {{account}}",
+      "againDoneTitle": "Cuenta conectada de nuevo",
+      "againDoneBody": "Es la misma cuenta: sus agentes y su lugar en el orden siguen como estaban.",
+      "againFailedTitle": "La cuenta no volvió a entrar"
     },
     "updates": {
       "title": "Actualizaciones",

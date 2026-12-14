@@ -890,7 +890,11 @@
       "failedTitle": "Hesap eklenmedi",
       "failedExpired": "Giriş süresi doldu. Tekrar deneyin.",
       "failedLogin": "Giriş tamamlanmadı. Tekrar deneyin.",
-      "failedError": "Giriş şu anda başlatılamadı. Tekrar deneyin."
+      "failedError": "Giriş şu anda başlatılamadı. Tekrar deneyin.",
+      "againTitle": "{{account}} hesabına yeniden giriş yap",
+      "againDoneTitle": "Yeniden giriş yapıldı",
+      "againDoneBody": "Aynı hesap: ajanları ve sıradaki yeri olduğu gibi kalır.",
+      "againFailedTitle": "Hesaba yeniden giriş yapılamadı"
     },
     "updates": {
       "title": "Güncellemeler",

@@ -60,6 +60,8 @@ const KINDS: Record<DesktopKind, { title: string; tool: string; signIn: string; 
 };
 
 type Loaded = { state: "loading" } | { state: "ready"; accounts: RunnerAccountInfo[] } | { state: "hidden" };
+/** The sign-in open: a new account of `kind`, or (`again`) a signed-out one signing in again as itself. */
+type Adding = { kind: DesktopKind; again?: RunnerAccountInfo };
 
 export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: ControlStatus["executors"] }) {
   const { t } = useTranslation();
@@ -67,7 +69,7 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
   const toast = useToast();
   const [picked, setPicked] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Loaded>({ state: "loading" });
-  const [adding, setAdding] = useState<DesktopKind | null>(null);
+  const [adding, setAdding] = useState<Adding | null>(null);
   const [removing, setRemoving] = useState<RunnerAccountInfo | null>(null);
   const [busy, setBusy] = useState(false);
   /** Shown once a list came back: an older runner never shows the cards, switching organizations doesn't blink. */
@@ -162,7 +164,7 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
               homes.length > 1 ? t("desktop.prefs.accounts.helpOrg", { org }) : t("desktop.prefs.accounts.help"),
             )}
             action={
-              <Button size="sm" disabled={loaded.state !== "ready"} onClick={() => setAdding(kind)}>
+              <Button size="sm" disabled={loaded.state !== "ready"} onClick={() => setAdding({ kind })}>
                 {t("desktop.prefs.accounts.add")}
               </Button>
             }
@@ -184,9 +186,10 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
                 title={accountName(a)}
                 status={a.loggedIn ? planLabel(a.plan) : signedOut}
               >
-                {/* Signed out, the way back in leads. */}
-                {!a.loggedIn && (
-                  <Button size="sm" variant="primary" onClick={() => setAdding(kind)}>
+                {/* Signed out, the way back in leads: the same account signs in again, never a new one. A key
+                    account takes a new key in AI accounts. */}
+                {!a.loggedIn && !a.provider && (
+                  <Button size="sm" variant="primary" onClick={() => setAdding({ kind, again: a })}>
                     {t("aiAccounts.page.signInAgain")}
                   </Button>
                 )}
@@ -203,7 +206,8 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
 
       {adding && home && (
         <AddAccountDialog
-          kind={adding}
+          kind={adding.kind}
+          {...(adding.again ? { again: adding.again } : {})}
           home={home}
           onClose={() => setAdding(null)}
           onAdded={() => void load(home.homeId)}
@@ -240,14 +244,19 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
   );
 }
 
-/** "Adicionar conta": the CLI's sign-in in the browser, the app waiting; then which account came back. */
+/**
+ * "Adicionar conta": the CLI's sign-in in the browser, the app waiting; then which account came back. `again`: "Entrar
+ * de novo" on a signed-out account, the same account (its id, its place in the order, its agents) signing in again.
+ */
 function AddAccountDialog({
   kind,
+  again,
   home,
   onClose,
   onAdded,
 }: {
   kind: DesktopKind;
+  again?: RunnerAccountInfo;
   home: Home;
   onClose: () => void;
   onAdded: () => void;
@@ -271,13 +280,14 @@ function AddAccountDialog({
     const login = startAccountLogin({
       request,
       kind,
+      ...(again ? { again: again.id } : {}),
       onChange: (next) => {
         setView(next);
         if (next.phase === "done") onAdded();
       },
     });
     return () => login.cancel();
-  }, [store, homeId, kind, attempt]);
+  }, [store, homeId, kind, again?.id, attempt]);
 
   /** The runner already opened the browser; this opens it again, or copies the link if the app can't. */
   const openLink = async (url: string) => {
@@ -299,8 +309,8 @@ function AddAccountDialog({
       <Dialog
         open
         onOpenChange={(o) => !o && onClose()}
-        title={t("desktop.prefs.accounts.addedTitle")}
-        description={t("desktop.prefs.accounts.addedBody")}
+        title={t(again ? "desktop.prefs.accounts.againDoneTitle" : "desktop.prefs.accounts.addedTitle")}
+        description={t(again ? "desktop.prefs.accounts.againDoneBody" : "desktop.prefs.accounts.addedBody")}
         size="sm"
       >
         {view.account?.email && (
@@ -312,7 +322,8 @@ function AddAccountDialog({
           </DialogBody>
         )}
         <DialogFooter bar>
-          {agentsUrl && (
+          {/* Signed in again, it keeps its agents: nothing to choose. */}
+          {agentsUrl && !again && (
             <Button
               onClick={() => {
                 void host.openExternal(agentsUrl).catch(() => {});
@@ -341,7 +352,7 @@ function AddAccountDialog({
       <Dialog
         open
         onOpenChange={(o) => !o && onClose()}
-        title={t("desktop.prefs.accounts.failedTitle")}
+        title={t(again ? "desktop.prefs.accounts.againFailedTitle" : "desktop.prefs.accounts.failedTitle")}
         description={why}
         size="sm"
       >
@@ -363,7 +374,16 @@ function AddAccountDialog({
 
   const waiting = view.phase === "waiting" ? view : null;
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={t(k.signIn)} size="sm">
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={
+        again
+          ? t("desktop.prefs.accounts.againTitle", { account: again.email ?? t("desktop.prefs.accounts.noEmail") })
+          : t(k.signIn)
+      }
+      size="sm"
+    >
       <DialogBody>
         {waiting?.userCode && (
           <div className="dk-acct-code">

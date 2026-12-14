@@ -124,6 +124,29 @@ describe("startAccountLogin", () => {
     expect(timers.size).toBe(0);
   });
 
+  test("signing in again asks for the same account, never a new one", async () => {
+    const { request, sent } = runner({
+      "account.begin": () => ({ loginId: ID2, url: "https://example.com/device", userCode: "ABCD-EFGHI" }),
+      "account.status": () => ({ state: "waiting" }),
+    });
+    const timers = fakeTimers();
+    const views: LoginView[] = [];
+    startAccountLogin({
+      request,
+      kind: "codex",
+      again: ID2,
+      onChange: (v) => views.push(v),
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+    await flush();
+    expect(sent[0]).toEqual({ type: "account.begin", kind: "codex", again: ID2 });
+    expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID2 });
+    timers.fire();
+    await flush();
+    expect(sent[1]).toEqual({ type: "account.status", loginId: ID2 });
+  });
+
   test("expired and failed end the wait", async () => {
     for (const state of ["expired", "failed"] as const) {
       const { timers, views } = login({
