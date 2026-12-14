@@ -49,6 +49,10 @@ const EVER_ASKED = {
     "cacheSet",
     "cacheRemove",
     "cacheClear",
+    // A download's toast, and its Open and Show in Finder by the number the app gave it (downloads.rs).
+    "downloads",
+    "openDownload",
+    "revealDownload",
   ],
   prefsTabs: ["folders", "tools", "updates", "servers"],
   privacyPanes: ["microphone", "camera", "network"],

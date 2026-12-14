@@ -2032,6 +2032,18 @@
     "deviceDoingFor": "{{doing}} для {{person}}",
     "deviceFor": "Для {{person}}"
   },
+  "downloads": {
+    "started": "Загрузка началась",
+    "savedIn": "Сохранено в {{folder}}",
+    "saved": "Сохранено",
+    "open": "Открыть",
+    "reveal": {
+      "mac": "Показать в Finder",
+      "windows": "Показать в Проводнике",
+      "linux": "Показать в папке"
+    },
+    "gone": "Этого файла там больше нет"
+  },
   "island": {
     "label": "Новые уведомления",
     "expand": "Показать уведомления",

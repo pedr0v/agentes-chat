@@ -368,7 +368,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
         // that the window has no title bar of the system's and its page draws the window's buttons (`windowButtons`,
         // Windows: title_bar.rs); nothing else.
         .initialization_script(format!(
-            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, settings: 1, connectorRelay: true, cache: true, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?}, seen: {seen}, windowButtons: {window_buttons} }});\n{cache_preload}",
+            "window.__agentesDesktop = Object.freeze({{ version: {version:?}, platform: {PLATFORM:?}, servers: true, files: true, connectorReturn: true, signedInLink: true, workspaces: true, appIcon: true, downloads: true, settings: 1, connectorRelay: true, cache: true, renderer: {renderer:?}, system: {system}, osVersion: {os_version}, arch: {arch:?}, seen: {seen}, windowButtons: {window_buttons} }});\n{cache_preload}",
             renderer = crate::graphics::renderer(),
             system = serde_json::to_string(&crate::graphics::system()).unwrap_or_else(|_| "null".into()),
             os_version = serde_json::to_string(&crate::prepare::system_version()).unwrap_or_else(|_| "null".into()),
@@ -410,6 +410,7 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             // The blank page of a window with no server yet loads under the first run: no cover for it.
             PageLoadEvent::Started if payload.url().scheme() == "about" => {}
             PageLoadEvent::Started => {
+                crate::downloads::page_loaded();
                 crate::cover::show(&on_load);
             }
             // The page's own sizes follow the zoom (desktop.css), and the bar knows about full screen.
@@ -437,8 +438,8 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
                     if let Some(p) = path.clone() {
                         std::thread::spawn(move || quarantine(&p));
                     }
-                    if let Some(name) = path.as_ref().and_then(|p| p.file_name()) {
-                        crate::menus::downloaded(&on_download, &name.to_string_lossy());
+                    if let Some(p) = path.as_ref() {
+                        crate::downloads::finished(&on_download, p);
                     }
                 }
                 true
@@ -1241,6 +1242,12 @@ fn checked(request: &Value) -> Result<Value, String> {
         }
         // The folder is the app's to know: the page names none.
         Some("files") => Ok(json!({ "kind": "files" })),
+        // The page shows downloads (downloads.rs); one of them by the number the app gave it, never a path.
+        Some("downloads") => Ok(json!({ "kind": "downloads" })),
+        Some(kind @ ("openDownload" | "revealDownload")) => {
+            let id = request.get("id").and_then(Value::as_u64).filter(|n| *n > 0).ok_or("bad download")?;
+            Ok(json!({ "kind": kind, "id": id }))
+        }
         // The app's own speed numbers (vitals.rs): the page asks, and says nothing.
         Some("vitals") => Ok(json!({ "kind": "vitals" })),
         // The app icon (ADR 0179): one of the app's own ids, an agent the site drew (who it is and its two PNGs), or
@@ -1582,6 +1589,21 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
     }
     // What the app itself answers (the popover isn't needed).
     match request["kind"].as_str() {
+        // The page shows the app's downloads in a toast (downloads.rs), and opens or shows one by its number.
+        Some("downloads") => {
+            crate::downloads::site_shows();
+            return Ok(json!({}));
+        }
+        Some("openDownload") => {
+            let id = request["id"].as_u64().ok_or("bad download")?;
+            crate::downloads::act(app.clone(), id, false).await?;
+            return Ok(json!({}));
+        }
+        Some("revealDownload") => {
+            let id = request["id"].as_u64().ok_or("bad download")?;
+            crate::downloads::act(app.clone(), id, true).await?;
+            return Ok(json!({}));
+        }
         Some("cacheGet") => {
             let key = request["key"].as_str().unwrap_or_default();
             let value = crate::cache::get(&app, &origin, key);

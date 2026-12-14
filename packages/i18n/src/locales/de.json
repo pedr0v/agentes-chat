@@ -1893,6 +1893,18 @@
     "deviceDoingFor": "{{doing}} für {{person}}",
     "deviceFor": "Für {{person}}"
   },
+  "downloads": {
+    "started": "Download gestartet",
+    "savedIn": "Gespeichert in {{folder}}",
+    "saved": "Gespeichert",
+    "open": "Öffnen",
+    "reveal": {
+      "mac": "Im Finder zeigen",
+      "windows": "Im Explorer zeigen",
+      "linux": "Im Ordner zeigen"
+    },
+    "gone": "Diese Datei ist nicht mehr da"
+  },
   "island": {
     "label": "Neue Benachrichtigungen",
     "expand": "Benachrichtigungen anzeigen",

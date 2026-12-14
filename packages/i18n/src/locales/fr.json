@@ -1963,6 +1963,18 @@
     "deviceDoingFor": "{{doing}} pour {{person}}",
     "deviceFor": "Pour {{person}}"
   },
+  "downloads": {
+    "started": "Téléchargement lancé",
+    "savedIn": "Enregistré dans {{folder}}",
+    "saved": "Enregistré",
+    "open": "Ouvrir",
+    "reveal": {
+      "mac": "Afficher dans le Finder",
+      "windows": "Afficher dans l’Explorateur",
+      "linux": "Afficher dans le dossier"
+    },
+    "gone": "Ce fichier n’est plus là"
+  },
   "island": {
     "label": "Nouvelles notifications",
     "expand": "Voir les notifications",

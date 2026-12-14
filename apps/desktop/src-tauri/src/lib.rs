@@ -19,6 +19,7 @@ mod cookies;
 mod cover;
 mod deep_link;
 mod discover;
+mod downloads;
 mod dock;
 mod graphics;
 mod health;

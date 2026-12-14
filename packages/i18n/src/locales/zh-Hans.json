@@ -1818,6 +1818,18 @@
     "deviceDoingFor": "为 {{person}} {{doing}}",
     "deviceFor": "为 {{person}}"
   },
+  "downloads": {
+    "started": "已开始下载",
+    "savedIn": "已保存到 {{folder}}",
+    "saved": "已保存",
+    "open": "打开",
+    "reveal": {
+      "mac": "在访达中显示",
+      "windows": "在资源管理器中显示",
+      "linux": "在文件夹中显示"
+    },
+    "gone": "该文件已不在那里"
+  },
   "island": {
     "label": "新通知",
     "expand": "查看通知",

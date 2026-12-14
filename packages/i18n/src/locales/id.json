@@ -1818,6 +1818,18 @@
     "deviceDoingFor": "{{doing}} untuk {{person}}",
     "deviceFor": "Untuk {{person}}"
   },
+  "downloads": {
+    "started": "Unduhan dimulai",
+    "savedIn": "Disimpan di {{folder}}",
+    "saved": "Disimpan",
+    "open": "Buka",
+    "reveal": {
+      "mac": "Tampilkan di Finder",
+      "windows": "Tampilkan di Explorer",
+      "linux": "Tampilkan di folder"
+    },
+    "gone": "File itu sudah tidak ada"
+  },
   "island": {
     "label": "Notifikasi baru",
     "expand": "Lihat notifikasi",

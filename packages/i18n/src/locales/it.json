@@ -1962,6 +1962,18 @@
     "deviceDoingFor": "{{doing}} per {{person}}",
     "deviceFor": "Per {{person}}"
   },
+  "downloads": {
+    "started": "Download avviato",
+    "savedIn": "Salvato in {{folder}}",
+    "saved": "Salvato",
+    "open": "Apri",
+    "reveal": {
+      "mac": "Mostra nel Finder",
+      "windows": "Mostra in Esplora file",
+      "linux": "Mostra nella cartella"
+    },
+    "gone": "Quel file non c’è più"
+  },
   "island": {
     "label": "Nuove notifiche",
     "expand": "Mostra notifiche",
