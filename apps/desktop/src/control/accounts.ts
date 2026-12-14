@@ -130,8 +130,14 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
   const before = older
     ? Promise.race([older, new Promise<void>((resolve) => void setTimer(resolve, SETTLE_MAX_MS))])
     : undefined;
-  (before ? before.then(begin) : begin())
+  // Closed while it waited for the older cancel: no begin, so no late cancel of its own to stop a newer sign-in.
+  const skipped = () => {
+    release();
+    return null;
+  };
+  (before ? before.then(() => (stopped ? skipped() : begin())) : begin())
     .then((reply) => {
+      if (!reply) return;
       loginId = reply.loginId;
       if (stopped) {
         // Canceled while the CLI was starting: stop it too.
