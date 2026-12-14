@@ -63,6 +63,13 @@ export interface AccountLogin {
 }
 
 /**
+ * Sign-ins again whose cancel may still be on its way, by account id. Signing in again reuses the account's
+ * id as the sign-in's, so a newer attempt (React's dev double effect, "Tentar de novo", the dialog reopened)
+ * waits for the older one's cancel to land: otherwise it would stop the newer sign-in of the same id.
+ */
+const settling = new Map<string, Promise<void>>();
+
+/**
  * Starts one sign-in (`again`: to an account already here) and polls it until done, failed or expired. A status request that fails
  * (a slow answer) is asked again on the next tick; the runner expires the sign-in on its own.
  */
@@ -100,13 +107,25 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
     timer = setTimer(() => void poll(), interval);
   };
 
+  // Resolved once this attempt no longer holds its sign-in id on the runner (see `settling`).
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stop = (id: string) =>
+    void request({ type: "account.cancel", loginId: id })
+      .catch(() => {})
+      .finally(release);
+
   onChange({ phase: "starting" });
-  request({ type: "account.begin", kind, ...(options.again ? { again: options.again } : {}) })
+  const begin = () => request({ type: "account.begin", kind, ...(options.again ? { again: options.again } : {}) });
+  const before = options.again ? settling.get(options.again) : undefined;
+  (before ? before.then(begin) : begin())
     .then((reply) => {
       loginId = reply.loginId;
       if (stopped) {
         // Canceled while the CLI was starting: stop it too.
-        void request({ type: "account.cancel", loginId: reply.loginId }).catch(() => {});
+        stop(reply.loginId);
         return;
       }
       onChange({
@@ -117,7 +136,10 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
       });
       timer = setTimer(() => void poll(), interval);
     })
-    .catch(() => finish({ phase: "failed", reason: "error" }));
+    .catch(() => {
+      release();
+      finish({ phase: "failed", reason: "error" });
+    });
 
   return {
     cancel() {
@@ -125,7 +147,15 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
       stopped = true;
       if (timer !== null) clearTimer(timer);
       timer = null;
-      if (loginId && !finished) void request({ type: "account.cancel", loginId }).catch(() => {});
+      if (loginId && !finished) stop(loginId);
+      else if (loginId || finished) release();
+      const again = options.again;
+      if (again) {
+        settling.set(again, released);
+        void released.then(() => {
+          if (settling.get(again) === released) settling.delete(again);
+        });
+      }
     },
   };
 }

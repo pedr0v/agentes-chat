@@ -147,6 +147,42 @@ describe("startAccountLogin", () => {
     expect(sent[1]).toEqual({ type: "account.status", loginId: ID2 });
   });
 
+  test("a new sign-in again waits for the one before it to be canceled, so that cancel can't stop it", async () => {
+    // The same account's id is both sign-ins' id: the first one's late cancel must land before the second begins.
+    let answerFirst: () => void = () => {};
+    let begins = 0;
+    const { request, sent } = runner({
+      "account.begin": () => {
+        begins++;
+        const reply = { loginId: ID2, url: "https://example.com/device", userCode: "ABCD-EFGHI" };
+        return begins === 1 ? new Promise((resolve) => (answerFirst = () => resolve(reply))) : reply;
+      },
+      "account.cancel": () => ({ canceled: true }),
+      "account.status": () => ({ state: "waiting" }),
+    });
+    const timers = fakeTimers();
+    const start = (views: LoginView[]) =>
+      startAccountLogin({
+        request,
+        kind: "codex",
+        again: ID2,
+        onChange: (v) => views.push(v),
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+      });
+    const first = start([]);
+    first.cancel(); // while its CLI is still starting
+    const views: LoginView[] = [];
+    start(views);
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin"]);
+    answerFirst();
+    await flush();
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin", "account.cancel", "account.begin"]);
+    expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID2 });
+  });
+
   test("expired and failed end the wait", async () => {
     for (const state of ["expired", "failed"] as const) {
       const { timers, views } = login({
