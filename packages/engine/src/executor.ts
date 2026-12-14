@@ -6889,8 +6889,9 @@ async function executeRunInner(
           // The plan refused the rest of a turn that worked (the runner says so; an older one is taken as having
           // worked): never ended there nor handed to the API, which can't see what it did. The next account of the
           // order on the same computer finishes it (ADR 0041 §6, amended 2026-12-14), in a fresh session told what the
-          // turn already ran, with the same disk under it. With none free, or the agent pinned to its account, it
-          // waits for the plan and the same session finishes the turn.
+          // turn already ran, with the same disk under it. With none free, the agent pinned to its account, or a runner
+          // from before that says neither that it worked nor what it ran (a fresh session couldn't be told what not to
+          // repeat, and a push or a send would run twice), it waits for the plan and the same session finishes the turn.
           if (
             machineId &&
             error instanceof BrainFailure &&
@@ -6908,15 +6909,17 @@ async function executeRunInner(
             transcript.interruptedTurn = cut;
             const refusal = await refusalOf(machineId, error);
             // One model's own limit isn't the account's: another account would hit the same one.
-            const next = refusal.scope
-              ? null
-              : await (async () => {
-                  const before = nextPrompt;
-                  nextPrompt = interruptedTurnPrompt(cut);
-                  const found = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined);
-                  if (!found?.plan) nextPrompt = before;
-                  return found;
-                })();
+            const knownWhatRan = error.worked !== undefined || executed.length > 0;
+            const next =
+              refusal.scope || !knownWhatRan
+                ? null
+                : await (async () => {
+                    const before = nextPrompt;
+                    nextPrompt = interruptedTurnPrompt(cut);
+                    const found = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined);
+                    if (!found?.plan) nextPrompt = before;
+                    return found;
+                  })();
             if (next?.plan) continue;
             // Every account of the order at its limit: woken at the first reset of them, which takes the turn then.
             const all = next && next.chain > 1 ? next : null;

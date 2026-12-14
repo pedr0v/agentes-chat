@@ -718,7 +718,7 @@ for (const [cause, failure] of [
 }
 
 /** A first turn that runs a command and then is cut by its plan's limit; every later turn answers. */
-const ranThenCut = () =>
+const ranThenCut = (command = "bun run build") =>
   scripted((n) =>
     n === 0
       ? [
@@ -727,7 +727,7 @@ const ranThenCut = () =>
             type: "tool_call",
             id: "c1",
             name: "Bash",
-            input: { command: "bun run build" },
+            input: { command },
             executed: { content: "ok" },
           },
           { type: "limit", resetsAt: iso(3600_000) },
@@ -795,6 +795,46 @@ test("a turn the plan cut after it worked, the agent pinned to its account: it w
   expect(run?.status).toBe("waiting_input");
   expect(moveOf(run)).toBeUndefined();
   expect(await notes(fx, "plan_limit_cut")).toHaveLength(1);
+
+  clearPlanLimits();
+  await drainOutbox(fx.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1]);
+  expect(seen[1]?.session?.id).toBe(seen[0]?.session?.id ?? "");
+});
+
+test("a long command the cut turn ran keeps its head in the next account's prompt, so it isn't run again", async () => {
+  const { fx, account } = await world();
+  await account(OWN2, fx.owner.id);
+  const command = `gh pr create --base main --head feat/mid-run-account-move --title "${"x".repeat(150)}"`;
+  const { brain, seen } = ranThenCut(command);
+  await ask(fx);
+  await drainOutbox(fx.db, handlersWith(fx, brain));
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN2]);
+  const prompt = await turnPrompt(fx);
+  expect(prompt).toContain(`do not repeat: Bash (${command.slice(0, 119)}…)`);
+});
+
+test("a runner from before that says neither that the turn worked nor what it ran: it waits on its own account", async () => {
+  const { fx, account } = await world();
+  await account(OWN2, fx.owner.id);
+  // No `worked` on its error and no call of the run: a fresh session couldn't be told what not to repeat.
+  const { brain, seen } = scripted((n) =>
+    n === 0
+      ? [
+          { type: "usage", input: 100, output: 10, source: "plan", model: "sonnet" },
+          { type: "limit", resetsAt: iso(3600_000) },
+          { type: "error", code: "plan_limit", message: "You've hit your limit" },
+        ]
+      : answers,
+  );
+  await ask(fx);
+  const handlers = handlersWith(fx, brain);
+  await drainOutbox(fx.db, handlers);
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1]);
+  const [run] = await runs(fx);
+  expect(run?.status).toBe("waiting_input");
+  expect(moveOf(run)).toBeUndefined();
+  expect(switchOf(run)).toBeUndefined();
 
   clearPlanLimits();
   await drainOutbox(fx.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
