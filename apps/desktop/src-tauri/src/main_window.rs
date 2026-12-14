@@ -425,19 +425,19 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             media_permission(kind, view.url().ok().as_ref(), site(&on_permission).as_ref())
         })
         .on_download(move |_, event| match event {
-            DownloadEvent::Requested { url, destination } => match downloads_path(&on_download, destination) {
+            DownloadEvent::Requested { destination, .. } => match downloads_path(&on_download, destination) {
                 Some(path) => {
-                    crate::downloads::requested(url.as_str(), path.clone());
                     *destination = path;
                     true
                 }
                 None => false,
             },
-            DownloadEvent::Finished { url, path, success } => {
-                // macOS says no path: the one it was sent to (downloads.rs `ended`).
-                if let (true, Some(p)) = (success, crate::downloads::ended(url.as_str(), path, success)) {
+            DownloadEvent::Finished { path, success, .. } => {
+                if success {
                     // Marked, then said (downloads.rs): the page can't open it before the mark is on.
-                    crate::downloads::saved(on_download.clone(), p, quarantine);
+                    if let Some(p) = path.clone() {
+                        crate::downloads::saved(on_download.clone(), p, quarantine);
+                    }
                 }
                 true
             }

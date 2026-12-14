@@ -10,11 +10,15 @@ use objc2_foundation::{
 };
 use objc2_web_kit::{WKDownload, WKDownloadDelegate};
 
-use crate::wkwebview::download::{download_did_fail, download_did_finish, download_policy};
+use crate::wkwebview::{
+  download::{download_did_fail, download_did_finish, download_policy},
+  download_destinations::DownloadDestinations,
+};
 
 pub struct WryDownloadDelegateIvars {
   pub started: Option<RefCell<Box<dyn FnMut(String, &mut PathBuf) -> bool + 'static>>>,
   pub completed: Option<Rc<dyn Fn(String, Option<PathBuf>, bool) + 'static>>,
+  pub destinations: RefCell<DownloadDestinations>,
 }
 
 define_class!(
@@ -60,6 +64,7 @@ impl WryDownloadDelegate {
       .set_ivars(WryDownloadDelegateIvars {
         started: download_started_handler.map(|handler| RefCell::new(handler)),
         completed: download_completed_handler,
+        destinations: RefCell::default(),
       });
 
     unsafe { msg_send![super(delegate), init] }

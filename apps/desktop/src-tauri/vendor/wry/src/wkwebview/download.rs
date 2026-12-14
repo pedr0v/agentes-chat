@@ -13,6 +13,12 @@ use super::class::{
   wry_download_delegate::WryDownloadDelegate, wry_navigation_delegate::WryNavigationDelegate,
 };
 
+// WebKit passes the same WKDownload to the destination and terminal callbacks.
+// The address is used only as an identity, never dereferenced or retained.
+fn download_id(download: &WKDownload) -> usize {
+  std::ptr::from_ref(download) as usize
+}
+
 // Download action handler
 pub(crate) fn navigation_download_action(
   this: &WryNavigationDelegate,
@@ -66,7 +72,14 @@ pub(crate) fn download_policy(
 
     // WebView2 does not overwrite files but appends numbers
     let mut counter = 1;
-    while download_destination.exists() {
+    // Another WKDownload can have accepted this path without creating the file yet.
+    while download_destination.exists()
+      || this
+        .ivars()
+        .destinations
+        .borrow()
+        .contains(&download_destination)
+    {
       download_destination.set_file_name(format!("{suggested_filename} ({counter}){ext}"));
       counter += 1;
     }
@@ -78,6 +91,11 @@ pub(crate) fn download_policy(
         true => {
           let path = NSString::from_str(&download_destination.display().to_string());
           let ns_url = NSURL::fileURLWithPath_isDirectory(&path, false);
+          this
+            .ivars()
+            .destinations
+            .borrow_mut()
+            .insert(download_id(download), download_destination);
           (*completion_handler).call((Retained::as_ptr(&ns_url),))
         }
         false => (*completion_handler).call((null_mut(),)),
@@ -94,8 +112,13 @@ pub(crate) fn download_did_finish(this: &WryDownloadDelegate, download: &WKDownl
   unsafe {
     let original_request = download.originalRequest().unwrap();
     let url = original_request.URL().unwrap().absoluteString().unwrap();
+    let path = this
+      .ivars()
+      .destinations
+      .borrow_mut()
+      .remove(download_id(download));
     if let Some(completed_fn) = this.ivars().completed.clone() {
-      completed_fn(url.to_string(), None, true);
+      completed_fn(url.to_string(), path, true);
     }
   }
 }
@@ -115,6 +138,11 @@ pub(crate) fn download_did_fail(
 
     let original_request = download.originalRequest().unwrap();
     let url = original_request.URL().unwrap().absoluteString().unwrap();
+    this
+      .ivars()
+      .destinations
+      .borrow_mut()
+      .remove(download_id(download));
     if let Some(completed_fn) = this.ivars().completed.clone() {
       completed_fn(url.to_string(), None, false);
     }

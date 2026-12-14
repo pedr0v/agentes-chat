@@ -80,6 +80,10 @@ objc2 = "0.6"
 # The window buttons placed again the moment AppKit moves them (main_window.rs `follow_lights`).
 block2 = "0.6"
 
+# WKDownload does not expose its chosen destination at completion. Use the local Wry patch until upstream reports it.
+[patch.crates-io]
+wry = { path = "vendor/wry" }
+
 [profile.release]
 codegen-units = 1
 lto = true

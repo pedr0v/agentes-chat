@@ -602,7 +602,10 @@ jobs:
           bun run tauri icon app-icon-tile.png
       - name: Rust tests
         working-directory: apps/desktop/src-tauri
-        run: cargo test
+        run: |
+          cargo test --locked
+          rustc --test vendor/wry/src/wkwebview/download_destinations.rs -o target/download-destinations-test
+          target/download-destinations-test
 
   # Whole-history secret scan with the pinned gitleaks image (the GitHub action needs a license key
   # for organization repos; the CLI does not), and the boundaries check: no cloud/ or ee/ imports, no
