@@ -60,6 +60,55 @@ impl Kept {
     }
 }
 
+/// Downloads under way: where each was sent, by the address it came from. macOS's web view says a download finished
+/// with its address only, never its path (wry `download_did_finish`), so the path comes from here.
+struct Started {
+    files: Vec<(String, PathBuf)>,
+}
+
+impl Started {
+    const fn new() -> Self {
+        Started { files: Vec::new() }
+    }
+
+    fn start(&mut self, url: &str, path: PathBuf) {
+        self.files.push((url.to_string(), path));
+        // A download that never says it ended doesn't stay forever.
+        if self.files.len() > KEPT {
+            self.files.remove(0);
+        }
+    }
+
+    /// The path of a download of `url` that just ended. Two downloads of the same address at once: a finished one is
+    /// the oldest whose file is there, a failed one the oldest whose file isn't (`is_file`), else the oldest.
+    fn end(&mut self, url: &str, success: bool, is_file: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+        let mine = |(u, _): &(String, PathBuf)| u == url;
+        let at = self
+            .files
+            .iter()
+            .position(|f| mine(f) && is_file(&f.1) == success)
+            .or_else(|| self.files.iter().position(mine))?;
+        Some(self.files.remove(at).1)
+    }
+}
+
+static STARTED: Mutex<Started> = Mutex::new(Started::new());
+
+fn started() -> std::sync::MutexGuard<'static, Started> {
+    STARTED.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A download of `url` begins, sent to `path` (main_window.rs `on_download` `Requested`).
+pub fn requested(url: &str, path: PathBuf) {
+    started().start(url, path);
+}
+
+/// A download of `url` ended: its path, the one the web view gave (Windows, Linux) or the one it was sent to (macOS).
+pub fn ended(url: &str, path: Option<PathBuf>, success: bool) -> Option<PathBuf> {
+    let sent = started().end(url, success, Path::is_file);
+    path.or(sent)
+}
+
 static KEPT_FILES: Mutex<Kept> = Mutex::new(Kept::new());
 /// The page now loaded said it shows downloads; a new page says it again.
 static SHOWN: AtomicBool = AtomicBool::new(false);
@@ -175,6 +224,40 @@ mod tests {
         let id = kept.keep(SITE, PathBuf::from("/tmp/mine.txt"));
         assert_eq!(kept.path_of("https://other.example.com", id), None);
         assert_eq!(kept.path_of(SITE, id), Some(PathBuf::from("/tmp/mine.txt")));
+    }
+
+    #[test]
+    fn a_download_that_ends_without_a_path_finds_the_one_it_was_sent_to() {
+        let mut started = Started::new();
+        started.start("https://a.example/report.pdf", PathBuf::from("/d/report.pdf"));
+        started.start("https://a.example/photo.png", PathBuf::from("/d/photo.png"));
+        let there = |_: &Path| true;
+        assert_eq!(started.end("https://a.example/photo.png", true, there), Some(PathBuf::from("/d/photo.png")));
+        assert_eq!(started.end("https://a.example/report.pdf", true, there), Some(PathBuf::from("/d/report.pdf")));
+        assert_eq!(started.end("https://a.example/report.pdf", true, there), None);
+    }
+
+    #[test]
+    fn two_downloads_of_the_same_address_each_end_on_their_own_file() {
+        let mut started = Started::new();
+        let url = "https://a.example/q4.pdf";
+        started.start(url, PathBuf::from("/d/q4.pdf"));
+        started.start(url, PathBuf::from("/d/q4 (1).pdf"));
+        // The second one finished first: its file is there, the first one's not yet.
+        let only_second = |p: &Path| p == Path::new("/d/q4 (1).pdf");
+        assert_eq!(started.end(url, true, only_second), Some(PathBuf::from("/d/q4 (1).pdf")));
+        assert_eq!(started.end(url, true, |_| true), Some(PathBuf::from("/d/q4.pdf")));
+    }
+
+    #[test]
+    fn a_failed_download_takes_its_own_path_away_and_not_a_finished_ones() {
+        let mut started = Started::new();
+        let url = "https://a.example/q4.pdf";
+        started.start(url, PathBuf::from("/d/q4.pdf"));
+        started.start(url, PathBuf::from("/d/q4 (1).pdf"));
+        let only_first = |p: &Path| p == Path::new("/d/q4.pdf");
+        assert_eq!(started.end(url, false, only_first), Some(PathBuf::from("/d/q4 (1).pdf")));
+        assert_eq!(started.end(url, true, only_first), Some(PathBuf::from("/d/q4.pdf")));
     }
 
     #[test]
