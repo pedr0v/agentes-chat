@@ -11,12 +11,13 @@
 //! launches a program, a script or an installer (download_kinds.rs): the toast offers only Show in Finder for those,
 //! and the app refuses Open if asked anyway. On macOS the file is marked as downloaded (quarantine, main_window.rs)
 //! before the page hears of it, so Gatekeeper asks before anything it opens runs. And a page opens or shows only what
-//! downloaded while a page of its own server was loaded.
+//! was initiated by a page of its own server.
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
+use std::time::Duration;
 
 use serde_json::json;
 use tauri::{AppHandle, Manager};
@@ -27,7 +28,7 @@ use crate::main_window::LABEL;
 /// How many finished downloads the page may still open or show; the oldest goes first.
 const KEPT: usize = 32;
 
-/// A finished download: its number, the server whose page was loaded when it finished, and where it is.
+/// A finished download: its number, the server that initiated it, and where it is.
 struct File {
     id: u64,
     origin: String,
@@ -52,6 +53,18 @@ impl Kept {
             self.files.pop_front();
         }
         id
+    }
+
+    fn notice(
+        &mut self,
+        owner: Option<&str>,
+        ready: Option<&str>,
+        path: &Path,
+        opens: bool,
+    ) -> Option<serde_json::Value> {
+        let owner = owner.filter(|origin| Some(*origin) == ready)?;
+        let id = self.keep(owner, path.to_path_buf());
+        told(id, path, opens)
     }
 
     /// One of the downloads of `origin`'s pages, by its number.
@@ -88,8 +101,8 @@ fn told(id: u64, path: &Path, opens: bool) -> Option<serde_json::Value> {
 
 /// A download finished at `path`: marked as downloaded first (`mark`, the quarantine), then said. Off the main thread:
 /// marking runs a program the app waits on.
-pub fn saved(app: AppHandle, path: PathBuf, mark: fn(&Path)) {
-    std::thread::spawn(move || marked_first(&path, mark, |p| finished(&app, p)));
+pub fn saved(app: AppHandle, path: PathBuf, owner: Option<String>, mark: fn(&Path)) {
+    std::thread::spawn(move || marked_first(&path, mark, |p| finished(&app, p, owner.as_deref())));
 }
 
 /// The file is marked before the page hears of it, so an Open sent at once finds it marked.
@@ -99,20 +112,35 @@ fn marked_first<T>(path: &Path, mark: impl FnOnce(&Path), say: impl FnOnce(&Path
 }
 
 /// A download finished at `path`: the page's toast, or the system's notification (see the module's notes).
-fn finished(app: &AppHandle, path: &Path) {
+fn finished(app: &AppHandle, path: &Path, owner: Option<&str>) {
     let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else {
         return;
     };
-    let page = app.get_webview(LABEL);
-    let in_front = page.as_ref().and_then(|p| p.window().is_focused().ok()).unwrap_or(false);
-    let origin = page.as_ref().and_then(|p| p.url().ok()).map(|u| u.origin().ascii_serialization());
-    if let (true, Some(origin)) = (SHOWN.load(Ordering::Relaxed), origin) {
-        let id = kept().keep(&origin, path.to_path_buf());
-        let shown = told(id, path, crate::download_kinds::opens(path))
-            .map(|d| format!("window.__agentesDownloaded?.({d})"))
-            .is_some_and(|script| page.as_ref().is_some_and(|p| p.eval(script).is_ok()));
-        if shown && in_front {
-            return;
+    if let Some(owner) = owner {
+        if let Some(page) = app.get_webview(LABEL) {
+            let current = page.url().ok().map(|u| u.origin().ascii_serialization());
+            let ready = current.as_deref().filter(|_| SHOWN.load(Ordering::Relaxed));
+            let opens = crate::download_kinds::opens(path);
+            let notice = kept().notice(Some(owner), ready, path, opens);
+            if let Some(notice) = notice {
+                // Webview evaluation is asynchronous. Check the document again within the evaluation,
+                // before passing any data to it. Queuing the script is not delivery.
+                let origin = json!(owner);
+                let script = format!(
+                    "(() => {{ if (this.location.origin !== {origin} || typeof this.__agentesDownloaded !== 'function') return false; this.__agentesDownloaded({notice}); return true; }})()"
+                );
+                let (sent, received) = mpsc::sync_channel(1);
+                if page
+                    .eval_with_callback(script, move |result| {
+                        let _ = sent.try_send(result == "true");
+                    })
+                    .is_ok()
+                    && received.recv_timeout(Duration::from_secs(2)) == Ok(true)
+                    && page.window().is_focused().unwrap_or(false)
+                {
+                    return;
+                }
+            }
         }
     }
     crate::menus::downloaded(app, &name);
@@ -175,6 +203,31 @@ mod tests {
         let id = kept.keep(SITE, PathBuf::from("/tmp/mine.txt"));
         assert_eq!(kept.path_of("https://other.example.com", id), None);
         assert_eq!(kept.path_of(SITE, id), Some(PathBuf::from("/tmp/mine.txt")));
+    }
+
+    #[test]
+    fn a_switch_while_marking_uses_the_system_notification_not_the_new_page() {
+        const OTHER: &str = "https://other.example.com";
+        let current = std::cell::Cell::new(SITE);
+        let mut kept = Kept::new();
+        let path = Path::new("/tmp/report.pdf");
+
+        let notice =
+            marked_first(path, |_| current.set(OTHER), |p| kept.notice(Some(SITE), Some(current.get()), p, true));
+        assert!(notice.is_none());
+        assert!(kept.files.is_empty());
+
+        // The same completed download on the originating server still gives it a usable action.
+        let notice = kept.notice(Some(SITE), Some(SITE), path, true).unwrap();
+        assert_eq!(kept.path_of(SITE, notice["id"].as_u64().unwrap()).as_deref(), Some(path));
+        assert_eq!(kept.path_of(OTHER, notice["id"].as_u64().unwrap()), None);
+    }
+
+    #[test]
+    fn unknown_initiator_is_never_inferred_from_the_current_page() {
+        let mut kept = Kept::new();
+        assert!(kept.notice(None, Some(SITE), Path::new("/tmp/report.pdf"), true).is_none());
+        assert!(kept.files.is_empty());
     }
 
     #[test]

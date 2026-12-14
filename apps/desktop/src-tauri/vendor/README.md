@@ -2,6 +2,8 @@
 
 This is the buildable library source of the [Wry 0.57.4 crates.io release](https://crates.io/crates/wry/0.57.4), under MIT or Apache-2.0. The original licenses and source revision are included in `wry/`.
 
-The local patch is limited to the WKWebView download delegate. WebKit gives the delegate the same `WKDownload` at destination selection and at completion, but Wry 0.57.4 (also 0.58.2) reports no destination in the success callback. The delegate now tracks the accepted destination for each native download, releases it on success or failure, and passes it into the existing completion callback on success. URL, callback order and file existence cannot identify a download when requests overlap. Windows and Linux keep their existing implementations.
+The patch tracks the accepted destination and the WebKit initiating origin on each `WKDownload` and drops the record on success, failure or rejection. In Wry 0.57.4 (also 0.58.2), the success callback on macOS receives no destination. Neither request URL nor callback order identifies a file when downloads overlap. The origin comes from `WKDownload.originatingFrame` (macOS 15.2+), or the navigation action's source frame when the older API supplies one. The public `current_download_origin` accessor exposes that metadata only for the synchronous completion callback, without changing Tauri's handler signature.
 
-When an upstream Wry release reports the destination, remove this directory and the `[patch.crates-io]` entry, update the desktop lockfile, and re-test concurrent downloads of the same URL on macOS.
+Without a verifiable initiator, the app keeps the system notification and sends no download data to the page. This includes Windows and Linux, whose current native download callbacks do not identify the initiating document, and some downloads on older macOS.
+
+Remove this patch once upstream supplies both the destination and a trusted initiator, update the desktop lockfile, and re-test same-URL concurrent downloads and a server switch during completion.

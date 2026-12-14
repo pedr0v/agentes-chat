@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 mod download;
+pub use download::current_download_origin;
 mod download_destinations;
 #[cfg(target_os = "macos")]
 mod drag_drop;

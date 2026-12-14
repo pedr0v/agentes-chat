@@ -436,7 +436,14 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
                 if success {
                     // Marked, then said (downloads.rs): the page can't open it before the mark is on.
                     if let Some(p) = path.clone() {
-                        crate::downloads::saved(on_download.clone(), p, quarantine);
+                        // Only WebKit exposes the initiating frame. Never guess from the response URL
+                        // or from the page now in the view (which may already show another server).
+                        #[cfg(target_os = "macos")]
+                        let owner = wry::current_download_origin()
+                            .filter(|origin| servers::get(&on_download).servers.contains(origin));
+                        #[cfg(not(target_os = "macos"))]
+                        let owner = None;
+                        crate::downloads::saved(on_download.clone(), p, owner, quarantine);
                     }
                 }
                 true

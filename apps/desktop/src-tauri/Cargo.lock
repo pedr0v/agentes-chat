@@ -36,6 +36,7 @@ dependencies = [
  "webkit2gtk",
  "webview2-com",
  "windows",
+ "wry",
  "zbus 6.6.0",
 ]
 
