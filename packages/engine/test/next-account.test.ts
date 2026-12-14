@@ -34,6 +34,7 @@ import {
 } from "../src";
 import { agentAiState } from "../src/ai-status";
 import { type AccountSwitch, movedAccountPlan, nextAccountPlan } from "../src/spill";
+import { usageWaitKey, wakePlanWaits } from "../src/usage-pause";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -814,8 +815,8 @@ test("a long command the cut turn ran keeps its head in the next account's promp
   expect(prompt).toContain(`do not repeat: Bash (${command.slice(0, 119)}…)`);
 });
 
-test("a runner from before that says neither that the turn worked nor what it ran: it waits on its own account", async () => {
-  const { fx, account } = await world();
+test("an early wake keeps a cut with unknown work on its account until the same session can resume", async () => {
+  const { fx, machineId, account } = await world();
   await account(OWN2, fx.owner.id);
   // No `worked` on its error and no call of the run: a fresh session couldn't be told what not to repeat.
   const { brain, seen } = scripted((n) =>
@@ -835,11 +836,58 @@ test("a runner from before that says neither that the turn worked nor what it ra
   expect(run?.status).toBe("waiting_input");
   expect(moveOf(run)).toBeUndefined();
   expect(switchOf(run)).toBeUndefined();
+  expect(await notes(fx, "plan_limit_cut")).toHaveLength(1);
+
+  // A wake is a chance to recheck the limit, not proof that it reset.
+  const key = usageWaitKey({ code: "plan_limit", machineId, kind: "claude_code", accountId: OWN1 });
+  expect(await wakePlanWaits(fx.db, fx.org.id, key, seen[0]?.model ?? null)).toEqual([run?.id ?? ""]);
+  await drainOutbox(fx.db, handlers);
+  const [parkedAgain] = await runs(fx);
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1]);
+  expect(parkedAgain?.status).toBe("waiting_input");
+  expect(parkedAgain?.brainSessionId).toBe(run?.brainSessionId ?? "");
+  expect(moveOf(parkedAgain)).toBeUndefined();
+  expect(switchOf(parkedAgain)).toBeUndefined();
+  expect(await notes(fx, "plan_limit_cut")).toHaveLength(1);
 
   clearPlanLimits();
   await drainOutbox(fx.db, handlers, { now: later(3600_000 + RESUME_AFTER_MS + 1000) });
   expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN1]);
-  expect(seen[1]?.session?.id).toBe(seen[0]?.session?.id ?? "");
+  expect(seen[1]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
+  expect((await runs(fx))[0]?.status).toBe("done");
+});
+
+test("a cut the runner reported can move at the first reset even with no tool calls to list", async () => {
+  const { fx, account, usage } = await world();
+  const first = iso(1800_000);
+  await account(OWN2, fx.owner.id);
+  await usage(OWN2, 100, first);
+  const { brain, seen } = scripted((n) =>
+    n === 0
+      ? [
+          { type: "usage", input: 100, output: 10, source: "plan", model: "sonnet" },
+          { type: "limit", resetsAt: iso(3600_000) },
+          { type: "error", code: "plan_limit", message: "You've hit your limit", worked: true },
+        ]
+      : answers,
+  );
+  await ask(fx);
+  const handlers = handlersWith(fx, brain);
+  await drainOutbox(fx.db, handlers);
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1]);
+  expect((await runs(fx))[0]?.status).toBe("waiting_input");
+  expect(await usageQueue(fx.db, fx.owner.id, fx.org.id, fx.agent.id)).toMatchObject({
+    chain: 2,
+    resetsAt: first,
+  });
+
+  // Only the second account has reset; the first is still in the limit cache.
+  await usage(OWN2, 0);
+  await drainOutbox(fx.db, handlers, { now: new Date(Date.parse(first) + RESUME_AFTER_MS + 1000) });
+  expect(seen.map((t) => t.account?.id)).toEqual([OWN1, OWN2]);
+  expect(seen[1]?.session?.resume).toBe(false);
+  expect(seen[1]?.session?.id).not.toBe(seen[0]?.session?.id ?? "");
+  expect((await runs(fx))[0]?.status).toBe("done");
 });
 
 test("a run that moved resumes on the account it moved to, in its session there", async () => {

@@ -1061,6 +1061,8 @@ export interface Transcript {
     drops: number;
     early?: number;
     cause?: "restart" | "plan_limit";
+    /** Persisted for a plan cut: only a known cut may move to a fresh account session on a later claim. */
+    knownWhatRan?: boolean;
   };
   /** What the computer brain's turn under way was asked: a turn cut by a crash is sent again with it. */
   turnPrompt?: string;
@@ -4513,8 +4515,8 @@ async function executeRunInner(
    * At its plan's limit the run goes on with the next account of the workspace's order (ADR 0041 §6), in a fresh
    * session there with the conversation so far, quietly: the reply goes on, so no line in the chat, which would also
    * end the run's working row in the apps (a message of the run reads as its reply). The run's details and Atividade
-   * show it (`Transcript.accountSwitch`). Never a turn the plan cut after it worked (`turnStaysOnItsComputer`: a fresh
-   * session can't see what it did there), nor a spilled run. `room`: long work also needs the next account under the
+   * show it (`Transcript.accountSwitch`). A cut turn moves only at its limit and if it can tell the next session what
+   * ran (`cutTurnMayMoveAccount`); a spilled run never moves. `room`: long work also needs the next account under the
    * pause line. `cause`: what moved it (the plan's limit, the pause line or the paid extra usage it would go into).
    * What `nextAccountPlan` found; null where no move is looked for.
    */
@@ -4527,7 +4529,7 @@ async function executeRunInner(
     const home = plan.account;
     const homeMachine = plan.session?.machineId;
     if (plan.kind === "model" || t.spill) return null;
-    if (!cutTurnMayMoveAccount(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause, cause)) return null;
+    if (!cutTurnMayMoveAccount(t.interruptedTurn, cause)) return null;
     const homeId = home?.id ?? OWN_SIGN_IN;
     const prev = t.accountMove;
     const own = prev?.from ?? homeId;
@@ -6899,27 +6901,30 @@ async function executeRunInner(
             (error.worked !== false || executed.length > 0)
           ) {
             const prev = transcript.interruptedTurn;
+            // A later attempt's report can't account for unreported work from an earlier attempt of this turn.
+            const knownWhatRan =
+              (prev?.cause !== "plan_limit" || prev.knownWhatRan === true) &&
+              (error.worked !== undefined || executed.length > 0);
             const cut: NonNullable<Transcript["interruptedTurn"]> = {
               prompt: prev?.prompt ?? prompt,
               executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],
               drops: prev?.drops ?? 0,
               ...(prev?.early ? { early: prev.early } : {}),
               cause: "plan_limit",
+              knownWhatRan,
             };
             transcript.interruptedTurn = cut;
             const refusal = await refusalOf(machineId, error);
             // One model's own limit isn't the account's: another account would hit the same one.
-            const knownWhatRan = error.worked !== undefined || executed.length > 0;
-            const next =
-              refusal.scope || !knownWhatRan
-                ? null
-                : await (async () => {
-                    const before = nextPrompt;
-                    nextPrompt = interruptedTurnPrompt(cut);
-                    const found = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined);
-                    if (!found?.plan) nextPrompt = before;
-                    return found;
-                  })();
+            const next = refusal.scope
+              ? null
+              : await (async () => {
+                  const before = nextPrompt;
+                  nextPrompt = interruptedTurnPrompt(cut);
+                  const found = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined);
+                  if (!found?.plan) nextPrompt = before;
+                  return found;
+                })();
             if (next?.plan) continue;
             // Every account of the order at its limit: woken at the first reset of them, which takes the turn then.
             const all = next && next.chain > 1 ? next : null;
