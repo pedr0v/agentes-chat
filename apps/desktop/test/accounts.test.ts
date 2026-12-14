@@ -7,6 +7,7 @@ import {
   isUnsupported,
   type LoginView,
   planLabel,
+  SETTLE_MAX_MS,
   startAccountLogin,
 } from "../src/control/accounts";
 import { ControlError } from "../src/control/client";
@@ -215,6 +216,12 @@ describe("startAccountLogin", () => {
     await flush();
     expect(sent.map((r) => r.type)).toEqual(["account.begin", "account.begin"]);
     expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID3 });
+  });
+
+  test("the wait for an older cancel outlasts a slow begin and the cancel's own wait", () => {
+    // `account.begin` may take 30 s (client.ts SLOW) and its cancel 10 s more: closed and opened again meanwhile,
+    // the newer sign-in still waits for that cancel instead of being stopped by it.
+    expect(SETTLE_MAX_MS).toBe(40_000);
   });
 
   test("expired and failed end the wait", async () => {

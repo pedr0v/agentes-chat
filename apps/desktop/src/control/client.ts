@@ -60,8 +60,8 @@ interface Pending {
  * Timeouts by request: sign-in and shutdown reply at once; activity and diagnostics read files;
  * the accounts ask each CLI, and `account.begin` waits for the CLI to print its sign-in link.
  */
-const DEFAULT_TIMEOUT_MS = 10_000;
-const SLOW: Partial<Record<ControlRequest["type"], number>> = {
+export const DEFAULT_TIMEOUT_MS = 10_000;
+export const SLOW: Partial<Record<ControlRequest["type"], number>> = {
   diagnostics: 20_000,
   activity: 15_000,
   "accounts.list": 20_000,

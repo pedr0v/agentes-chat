@@ -7,7 +7,7 @@
  */
 import type { AccountKind, RunnerAccountInfo } from "@agenteschat/adapters/machine-protocol";
 import type { ControlReplies, ControlRequest } from "@agenteschat/adapters/runner-control";
-import { type ClientErrorCode, ControlError } from "./client";
+import { type ClientErrorCode, ControlError, DEFAULT_TIMEOUT_MS, SLOW } from "./client";
 
 export type AccountsRequest = <R extends ControlRequest>(req: R) => Promise<ControlReplies[R["type"]]>;
 
@@ -71,9 +71,10 @@ const settling = new Map<string, Promise<void>>();
 
 /**
  * The longest a sign-in again waits for the older one's cancel (`settling`): a runner that never answers it doesn't
- * keep the account from signing in again until the app reloads.
+ * keep the account from signing in again until the app reloads. As long as the older begin may still answer plus its
+ * cancel's own wait (client.ts), so a slow sign-in closed and opened again still waits for its cancel.
  */
-export const SETTLE_MAX_MS = 10_000;
+export const SETTLE_MAX_MS = (SLOW["account.begin"] ?? DEFAULT_TIMEOUT_MS) + DEFAULT_TIMEOUT_MS;
 
 /**
  * Starts one sign-in (`again`: to an account already here) and polls it until done, failed or expired. A status request that fails
