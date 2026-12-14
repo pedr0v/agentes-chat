@@ -886,7 +886,13 @@
       "failedTitle": "账号未添加",
       "failedExpired": "登录超时了，请重试。",
       "failedLogin": "登录没有完成，请重试。",
-      "failedError": "暂时无法开始登录，请重试。"
+      "failedError": "暂时无法开始登录，请重试。",
+      "againTitle": "重新登录 {{account}}",
+      "againDoneTitle": "已重新登录",
+      "againDoneBody": "还是同一个账号：它的智能体和在顺序中的位置都保持不变。",
+      "againFailedTitle": "账号没有重新登录",
+      "reconnect": "重新连接",
+      "newKeyHint": "请在 AI 账号中添加新密钥"
     },
     "updates": {
       "title": "更新",

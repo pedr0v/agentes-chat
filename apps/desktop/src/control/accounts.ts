@@ -7,7 +7,7 @@
  */
 import type { AccountKind, RunnerAccountInfo } from "@agenteschat/adapters/machine-protocol";
 import type { ControlReplies, ControlRequest } from "@agenteschat/adapters/runner-control";
-import { type ClientErrorCode, ControlError } from "./client";
+import { type ClientErrorCode, ControlError, DEFAULT_TIMEOUT_MS, SLOW } from "./client";
 
 export type AccountsRequest = <R extends ControlRequest>(req: R) => Promise<ControlReplies[R["type"]]>;
 
@@ -49,6 +49,8 @@ export type LoginView =
 export interface AccountLoginOptions {
   request: AccountsRequest;
   kind: AccountKind;
+  /** A signed-out account here, signed in to again: the same account (its id, its place in the order, its agents). */
+  again?: string;
   onChange: (view: LoginView) => void;
   intervalMs?: number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -61,7 +63,21 @@ export interface AccountLogin {
 }
 
 /**
- * Starts one sign-in and polls it until done, failed or expired. A status request that fails
+ * Sign-ins again whose cancel may still be on its way, by account id. Signing in again reuses the account's
+ * id as the sign-in's, so a newer attempt (React's dev double effect, "Tentar de novo", the dialog reopened)
+ * waits for the older one's cancel to land: otherwise it would stop the newer sign-in of the same id.
+ */
+const settling = new Map<string, Promise<void>>();
+
+/**
+ * The longest a sign-in again waits for the older one's cancel (`settling`): a runner that never answers it doesn't
+ * keep the account from signing in again until the app reloads. As long as the older begin may still answer plus its
+ * cancel's own wait (client.ts), so a slow sign-in closed and opened again still waits for its cancel.
+ */
+export const SETTLE_MAX_MS = (SLOW["account.begin"] ?? DEFAULT_TIMEOUT_MS) + DEFAULT_TIMEOUT_MS;
+
+/**
+ * Starts one sign-in (`again`: to an account already here) and polls it until done, failed or expired. A status request that fails
  * (a slow answer) is asked again on the next tick; the runner expires the sign-in on its own.
  */
 export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
@@ -98,13 +114,34 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
     timer = setTimer(() => void poll(), interval);
   };
 
+  // Resolved once this attempt no longer holds its sign-in id on the runner (see `settling`).
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const stop = (id: string) =>
+    void request({ type: "account.cancel", loginId: id })
+      .catch(() => {})
+      .finally(release);
+
   onChange({ phase: "starting" });
-  request({ type: "account.begin", kind })
+  const begin = () => request({ type: "account.begin", kind, ...(options.again ? { again: options.again } : {}) });
+  const older = options.again ? settling.get(options.again) : undefined;
+  const before = older
+    ? Promise.race([older, new Promise<void>((resolve) => void setTimer(resolve, SETTLE_MAX_MS))])
+    : undefined;
+  // Closed while it waited for the older cancel: no begin, so no late cancel of its own to stop a newer sign-in.
+  const skipped = () => {
+    release();
+    return null;
+  };
+  (before ? before.then(() => (stopped ? skipped() : begin())) : begin())
     .then((reply) => {
+      if (!reply) return;
       loginId = reply.loginId;
       if (stopped) {
         // Canceled while the CLI was starting: stop it too.
-        void request({ type: "account.cancel", loginId: reply.loginId }).catch(() => {});
+        stop(reply.loginId);
         return;
       }
       onChange({
@@ -115,7 +152,10 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
       });
       timer = setTimer(() => void poll(), interval);
     })
-    .catch(() => finish({ phase: "failed", reason: "error" }));
+    .catch(() => {
+      release();
+      finish({ phase: "failed", reason: "error" });
+    });
 
   return {
     cancel() {
@@ -123,7 +163,15 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
       stopped = true;
       if (timer !== null) clearTimer(timer);
       timer = null;
-      if (loginId && !finished) void request({ type: "account.cancel", loginId }).catch(() => {});
+      if (loginId && !finished) stop(loginId);
+      else if (loginId || finished) release();
+      const again = options.again;
+      if (again) {
+        settling.set(again, released);
+        void released.then(() => {
+          if (settling.get(again) === released) settling.delete(again);
+        });
+      }
     },
   };
 }

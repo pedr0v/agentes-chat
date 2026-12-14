@@ -2261,6 +2261,24 @@
   "prefs.accounts.failedError": {
     "value": "Couldn't start the sign-in right now. Try again."
   },
+  "prefs.accounts.againTitle": {
+    "value": "Sign in to {{account}} again"
+  },
+  "prefs.accounts.againDoneTitle": {
+    "value": "Signed in again"
+  },
+  "prefs.accounts.againDoneBody": {
+    "value": "It's the same account: its agents and its place in the order stay as they were."
+  },
+  "prefs.accounts.againFailedTitle": {
+    "value": "The account didn't sign in again"
+  },
+  "prefs.accounts.reconnect": {
+    "value": "Reconnect"
+  },
+  "prefs.accounts.newKeyHint": {
+    "value": "Add a new key in AI accounts"
+  },
   "prefs.updates.title": {
     "value": "Updates"
   },

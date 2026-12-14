@@ -247,6 +247,14 @@ export class FakeRunner {
       email: "ana@example.com",
       plan: "team",
     },
+    // Signed out, so "Entrar de novo" (the same account signing in again) can be seen.
+    {
+      id: "4b1f2c3d-0000-4000-8000-000000000002",
+      kind: "codex",
+      loggedIn: false,
+      email: "ana.dev@example.com",
+      plan: "plus",
+    },
   ];
   private logins = new Map<string, { kind: RunnerAccountInfo["kind"]; doneAt: number }>();
 
@@ -526,7 +534,8 @@ export class FakeRunner {
       case "accounts.list":
         return reply({ accounts: this.accounts });
       case "account.begin": {
-        const loginId = crypto.randomUUID();
+        // Signing in again: the account's own id, as the runner does.
+        const loginId = typeof msg.again === "string" ? msg.again : crypto.randomUUID();
         this.logins.set(loginId, { kind: msg.kind, doneAt: Date.now() + 6000 });
         return reply(
           msg.kind === "codex"
@@ -539,6 +548,11 @@ export class FakeRunner {
         if (!login) return fail("not_found", "no such sign-in");
         if (Date.now() < login.doneAt) return reply({ state: "waiting" });
         this.logins.delete(msg.loginId);
+        const known = this.accounts.find((a) => a.id === msg.loginId);
+        if (known) {
+          known.loggedIn = true;
+          return reply({ state: "done", account: known });
+        }
         const account: RunnerAccountInfo = {
           id: msg.loginId,
           kind: login.kind,

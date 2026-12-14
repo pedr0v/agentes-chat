@@ -886,7 +886,13 @@
       "failedTitle": "Akun tidak berhasil ditambahkan",
       "failedExpired": "Waktu untuk masuk sudah habis. Coba lagi.",
       "failedLogin": "Proses masuk tidak selesai. Coba lagi.",
-      "failedError": "Belum bisa memulai proses masuk sekarang. Coba lagi."
+      "failedError": "Belum bisa memulai proses masuk sekarang. Coba lagi.",
+      "againTitle": "Masuk lagi ke {{account}}",
+      "againDoneTitle": "Sudah masuk lagi",
+      "againDoneBody": "Ini akun yang sama: agennya dan urutannya tetap seperti semula.",
+      "againFailedTitle": "Akun tidak berhasil masuk lagi",
+      "reconnect": "Hubungkan ulang",
+      "newKeyHint": "Tambahkan kunci baru di Akun AI"
     },
     "updates": {
       "title": "Pembaruan",

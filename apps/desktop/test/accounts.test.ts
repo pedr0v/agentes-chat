@@ -7,6 +7,7 @@ import {
   isUnsupported,
   type LoginView,
   planLabel,
+  SETTLE_MAX_MS,
   startAccountLogin,
 } from "../src/control/accounts";
 import { ControlError } from "../src/control/client";
@@ -122,6 +123,139 @@ describe("startAccountLogin", () => {
     await flush();
     expect(views.at(-1)).toEqual({ phase: "done", account });
     expect(timers.size).toBe(0);
+  });
+
+  test("signing in again asks for the same account, never a new one", async () => {
+    const { request, sent } = runner({
+      "account.begin": () => ({ loginId: ID2, url: "https://example.com/device", userCode: "ABCD-EFGHI" }),
+      "account.status": () => ({ state: "waiting" }),
+    });
+    const timers = fakeTimers();
+    const views: LoginView[] = [];
+    startAccountLogin({
+      request,
+      kind: "codex",
+      again: ID2,
+      onChange: (v) => views.push(v),
+      setTimer: timers.setTimer,
+      clearTimer: timers.clearTimer,
+    });
+    await flush();
+    expect(sent[0]).toEqual({ type: "account.begin", kind: "codex", again: ID2 });
+    expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID2 });
+    timers.fire();
+    await flush();
+    expect(sent[1]).toEqual({ type: "account.status", loginId: ID2 });
+  });
+
+  test("a new sign-in again waits for the one before it to be canceled, so that cancel can't stop it", async () => {
+    // The same account's id is both sign-ins' id: the first one's late cancel must land before the second begins.
+    let answerFirst: () => void = () => {};
+    let begins = 0;
+    const { request, sent } = runner({
+      "account.begin": () => {
+        begins++;
+        const reply = { loginId: ID2, url: "https://example.com/device", userCode: "ABCD-EFGHI" };
+        return begins === 1 ? new Promise((resolve) => (answerFirst = () => resolve(reply))) : reply;
+      },
+      "account.cancel": () => ({ canceled: true }),
+      "account.status": () => ({ state: "waiting" }),
+    });
+    const timers = fakeTimers();
+    const start = (views: LoginView[]) =>
+      startAccountLogin({
+        request,
+        kind: "codex",
+        again: ID2,
+        onChange: (v) => views.push(v),
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+      });
+    const first = start([]);
+    first.cancel(); // while its CLI is still starting
+    const views: LoginView[] = [];
+    start(views);
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin"]);
+    answerFirst();
+    await flush();
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin", "account.cancel", "account.begin"]);
+    expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID2 });
+  });
+
+  test("a sign-in again whose older cancel never lands begins anyway once the wait runs out", async () => {
+    // The first begin never answers, so its cancel never goes: the second waits at most SETTLE_MAX_MS.
+    let begins = 0;
+    const { request, sent } = runner({
+      "account.begin": () => {
+        begins++;
+        return begins === 1
+          ? new Promise(() => {})
+          : { loginId: ID3, url: "https://example.com/device", userCode: "ABCD-EFGHI" };
+      },
+      "account.status": () => ({ state: "waiting" }),
+    });
+    const timers = fakeTimers();
+    const start = (views: LoginView[]) =>
+      startAccountLogin({
+        request,
+        kind: "codex",
+        again: ID3,
+        onChange: (v) => views.push(v),
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+      });
+    start([]).cancel();
+    const views: LoginView[] = [];
+    start(views);
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin"]);
+    timers.fire(); // the wait runs out
+    await flush();
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin", "account.begin"]);
+    expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID3 });
+  });
+
+  test("a sign-in again closed while it waits never begins, so three quick tries leave one sign-in", async () => {
+    let answerFirst: () => void = () => {};
+    let begins = 0;
+    const { request, sent } = runner({
+      "account.begin": () => {
+        begins++;
+        const reply = { loginId: ID2, url: "https://example.com/device", userCode: "ABCD-EFGHI" };
+        return begins === 1 ? new Promise((resolve) => (answerFirst = () => resolve(reply))) : reply;
+      },
+      "account.cancel": () => ({ canceled: true }),
+      "account.status": () => ({ state: "waiting" }),
+    });
+    const timers = fakeTimers();
+    const start = (views: LoginView[]) =>
+      startAccountLogin({
+        request,
+        kind: "codex",
+        again: ID2,
+        onChange: (v) => views.push(v),
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+      });
+    start([]).cancel(); // the first, while its CLI is starting
+    start([]).cancel(); // the second, while it waits for the first's cancel
+    const views: LoginView[] = [];
+    start(views);
+    await flush();
+    answerFirst();
+    for (let i = 0; i < 6; i++) await flush();
+    // The first begins and is canceled; the second never begins; the third begins once, untouched.
+    expect(sent.map((r) => r.type)).toEqual(["account.begin", "account.cancel", "account.begin"]);
+    expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID2 });
+  });
+
+  test("the wait for an older cancel outlasts a slow begin and the cancel's own wait", () => {
+    // `account.begin` may take 30 s (client.ts SLOW) and its cancel 10 s more: closed and opened again meanwhile,
+    // the newer sign-in still waits for that cancel instead of being stopped by it.
+    expect(SETTLE_MAX_MS).toBe(40_000);
   });
 
   test("expired and failed end the wait", async () => {

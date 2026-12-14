@@ -894,7 +894,13 @@
       "failedTitle": "Le compte n'a pas été ajouté",
       "failedExpired": "Le temps de connexion est écoulé. Réessayez.",
       "failedLogin": "La connexion n'a pas abouti. Réessayez.",
-      "failedError": "Impossible de lancer la connexion pour le moment. Réessayez."
+      "failedError": "Impossible de lancer la connexion pour le moment. Réessayez.",
+      "againTitle": "Se reconnecter à {{account}}",
+      "againDoneTitle": "Compte reconnecté",
+      "againDoneBody": "C'est le même compte : ses agents et sa place dans l'ordre restent comme avant.",
+      "againFailedTitle": "Le compte ne s'est pas reconnecté",
+      "reconnect": "Reconnecter",
+      "newKeyHint": "Ajoutez une nouvelle clé dans Comptes IA"
     },
     "updates": {
       "title": "Mises à jour",

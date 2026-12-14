@@ -127,7 +127,7 @@ export class ControlServer {
       case "accounts.list":
         return d.accountsList();
       case "account.begin":
-        return d.accountBegin(m.kind);
+        return d.accountBegin(m.kind, m.again === undefined ? undefined : str(m.again));
       case "account.status":
         return d.accountStatus(str(m.loginId));
       case "account.cancel":
