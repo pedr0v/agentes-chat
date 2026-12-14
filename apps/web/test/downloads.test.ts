@@ -77,7 +77,7 @@ describe("downloads", () => {
     expect(asked).toEqual([{ kind: "downloads" }]);
     // The browser's own toast isn't said: the app says it once the file is there.
     expect(fileSaver.started).toBeNull();
-    (window as unknown as Win).__agentesDownloaded?.({ id: 3, name: "relatorio.pdf", folder: "Downloads" });
+    (window as unknown as Win).__agentesDownloaded?.({ id: 3, name: "relatorio.pdf", folder: "Downloads", open: true });
     expect(t.shown).toHaveLength(1);
     expect(t.shown[0]?.text).toBe("Salvo em Downloads");
     expect(t.shown[0]?.detail).toBe("relatorio.pdf");
@@ -99,7 +99,7 @@ describe("downloads", () => {
       inApp(platform);
       const t = toasts();
       sayDownloads(createI18n("en"), t);
-      (window as unknown as Win).__agentesDownloaded?.({ id: 1, name: "a.csv", folder: "Downloads" });
+      (window as unknown as Win).__agentesDownloaded?.({ id: 1, name: "a.csv", folder: "Downloads", open: true });
       expect(t.shown[0]?.actions.map((a) => a.label)).toEqual(["Open", label]);
     }
   });
@@ -108,20 +108,37 @@ describe("downloads", () => {
     inApp("mac", true);
     const t = toasts();
     sayDownloads(createI18n("en"), t);
-    (window as unknown as Win).__agentesDownloaded?.({ id: 2, name: "a.csv", folder: "" });
+    (window as unknown as Win).__agentesDownloaded?.({ id: 2, name: "a.csv", folder: "", open: true });
     expect(t.shown[0]?.text).toBe("Saved");
     t.shown[0]?.actions[1]?.run();
     await flush();
     expect(t.shown[1]).toMatchObject({ text: "That file isn't there anymore", tone: "error" });
   });
 
-  test("only a number, a name and a folder's name make a download", () => {
-    expect(downloadOf({ id: 4, name: "x.zip", folder: "Downloads" })).toEqual({
+  test("a program, a script or an installer gets Show in Finder only, never Open", () => {
+    const asked = inApp("mac");
+    const t = toasts();
+    sayDownloads(createI18n("en"), t);
+    (window as unknown as Win).__agentesDownloaded?.({
+      id: 5,
+      name: "setup.command",
+      folder: "Downloads",
+      open: false,
+    });
+    expect(t.shown[0]?.actions.map((a) => a.label)).toEqual(["Show in Finder"]);
+    t.shown[0]?.actions[0]?.run();
+    expect(asked.slice(1)).toEqual([{ kind: "revealDownload", id: 5 }]);
+  });
+
+  test("only a number, a name and a folder's name make a download, and Open only when the app says so", () => {
+    expect(downloadOf({ id: 4, name: "x.zip", folder: "Downloads", open: true })).toEqual({
       id: 4,
       name: "x.zip",
       folder: "Downloads",
+      open: true,
     });
-    expect(downloadOf({ id: 4, name: "x.zip" })).toEqual({ id: 4, name: "x.zip", folder: "" });
+    expect(downloadOf({ id: 4, name: "x.zip" })).toEqual({ id: 4, name: "x.zip", folder: "", open: false });
+    expect(downloadOf({ id: 4, name: "x.zip", open: "yes" })?.open).toBe(false);
     for (const bad of [null, "x", { id: "4", name: "x" }, { id: 0, name: "x" }, { id: 1.5, name: "x" }, { id: 1 }])
       expect(downloadOf(bad)).toBeNull();
   });

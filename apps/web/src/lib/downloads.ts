@@ -12,11 +12,15 @@ import type { ToastAction, ToastText } from "./toast";
  * Apps from before keep their system notification and the page says nothing.
  */
 
-/** A file the desktop app saved: its number there, its name and its folder's name ("Downloads"). */
+/**
+ * A file the desktop app saved: its number there, its name, its folder's name ("Downloads") and whether Open may
+ * launch it (never a program, a script or an installer: apps/desktop download_kinds.rs).
+ */
 export interface DesktopDownload {
   id: number;
   name: string;
   folder: string;
+  open: boolean;
 }
 
 interface Toasts {
@@ -32,10 +36,10 @@ interface Toasts {
 /** What the app says, checked: anything else is no download. */
 export function downloadOf(value: unknown): DesktopDownload | null {
   if (!value || typeof value !== "object") return null;
-  const { id, name, folder } = value as Record<string, unknown>;
+  const { id, name, folder, open } = value as Record<string, unknown>;
   if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= 0) return null;
   if (typeof name !== "string" || !name) return null;
-  return { id, name, folder: typeof folder === "string" ? folder : "" };
+  return { id, name, folder: typeof folder === "string" ? folder : "", open: open === true };
 }
 
 /** Starts saying downloads here, in the page's language at the time of each. */
@@ -55,7 +59,8 @@ export function sayDownloads(i18n: Pick<I18n, "t">, toasts: Toasts) {
       d.folder ? i18n.t("downloads.savedIn", { folder: d.folder }) : i18n.t("downloads.saved"),
       "success",
       [
-        { label: i18n.t("downloads.open"), run: () => act(thisMac.openDownload(d.id)) },
+        // A program, a script or an installer only shows in its folder: the person opens it there.
+        ...(d.open ? [{ label: i18n.t("downloads.open"), run: () => act(thisMac.openDownload(d.id)) }] : []),
         { label: i18n.t(`downloads.reveal.${platform}`), run: () => act(thisMac.revealDownload(d.id)) },
       ],
       d.name,

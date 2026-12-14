@@ -434,12 +434,9 @@ fn build(app: &AppHandle, page: Option<Url>) -> Result<(), String> {
             },
             DownloadEvent::Finished { path, success, .. } => {
                 if success {
-                    // Marked off the main thread: `xattr` is a program it would wait on.
+                    // Marked, then said (downloads.rs): the page can't open it before the mark is on.
                     if let Some(p) = path.clone() {
-                        std::thread::spawn(move || quarantine(&p));
-                    }
-                    if let Some(p) = path.as_ref() {
-                        crate::downloads::finished(&on_download, p);
+                        crate::downloads::saved(on_download.clone(), p, quarantine);
                     }
                 }
                 true
@@ -1596,12 +1593,12 @@ pub async fn this_mac(app: AppHandle, webview: tauri::Webview, request: Value) -
         }
         Some("openDownload") => {
             let id = request["id"].as_u64().ok_or("bad download")?;
-            crate::downloads::act(app.clone(), id, false).await?;
+            crate::downloads::act(app.clone(), &origin, id, false).await?;
             return Ok(json!({}));
         }
         Some("revealDownload") => {
             let id = request["id"].as_u64().ok_or("bad download")?;
-            crate::downloads::act(app.clone(), id, true).await?;
+            crate::downloads::act(app.clone(), &origin, id, true).await?;
             return Ok(json!({}));
         }
         Some("cacheGet") => {
