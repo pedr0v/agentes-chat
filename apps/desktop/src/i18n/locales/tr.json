@@ -894,7 +894,9 @@
       "againTitle": "{{account}} hesabına yeniden giriş yap",
       "againDoneTitle": "Yeniden giriş yapıldı",
       "againDoneBody": "Aynı hesap: ajanları ve sıradaki yeri olduğu gibi kalır.",
-      "againFailedTitle": "Hesaba yeniden giriş yapılamadı"
+      "againFailedTitle": "Hesaba yeniden giriş yapılamadı",
+      "reconnect": "Yeniden bağlan",
+      "newKeyHint": "Yapay zekâ hesaplarında yeni bir anahtar ekleyin"
     },
     "updates": {
       "title": "Güncellemeler",

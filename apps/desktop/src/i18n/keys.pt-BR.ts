@@ -941,6 +941,10 @@ export const desktopPtBR = {
       againDoneTitle: "Conta conectada de novo",
       againDoneBody: "É a mesma conta: os agentes dela e o lugar dela na ordem continuam como estavam.",
       againFailedTitle: "A conta não entrou de novo",
+      /** The button on a signed-out account that signs the same account in again. */
+      reconnect: "Reconectar",
+      /** A signed-out key account (it has no sign-in): where a new key goes. */
+      newKeyHint: "Ponha uma chave nova em Contas de IA",
     },
     updates: {
       title: "Atualizações",

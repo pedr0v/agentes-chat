@@ -70,6 +70,12 @@ export interface AccountLogin {
 const settling = new Map<string, Promise<void>>();
 
 /**
+ * The longest a sign-in again waits for the older one's cancel (`settling`): a runner that never answers it doesn't
+ * keep the account from signing in again until the app reloads.
+ */
+export const SETTLE_MAX_MS = 10_000;
+
+/**
  * Starts one sign-in (`again`: to an account already here) and polls it until done, failed or expired. A status request that fails
  * (a slow answer) is asked again on the next tick; the runner expires the sign-in on its own.
  */
@@ -119,7 +125,10 @@ export function startAccountLogin(options: AccountLoginOptions): AccountLogin {
 
   onChange({ phase: "starting" });
   const begin = () => request({ type: "account.begin", kind, ...(options.again ? { again: options.again } : {}) });
-  const before = options.again ? settling.get(options.again) : undefined;
+  const older = options.again ? settling.get(options.again) : undefined;
+  const before = older
+    ? Promise.race([older, new Promise<void>((resolve) => void setTimer(resolve, SETTLE_MAX_MS))])
+    : undefined;
   (before ? before.then(begin) : begin())
     .then((reply) => {
       loginId = reply.loginId;

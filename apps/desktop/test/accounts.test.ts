@@ -183,6 +183,40 @@ describe("startAccountLogin", () => {
     expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID2 });
   });
 
+  test("a sign-in again whose older cancel never lands begins anyway once the wait runs out", async () => {
+    // The first begin never answers, so its cancel never goes: the second waits at most SETTLE_MAX_MS.
+    let begins = 0;
+    const { request, sent } = runner({
+      "account.begin": () => {
+        begins++;
+        return begins === 1
+          ? new Promise(() => {})
+          : { loginId: ID3, url: "https://example.com/device", userCode: "ABCD-EFGHI" };
+      },
+      "account.status": () => ({ state: "waiting" }),
+    });
+    const timers = fakeTimers();
+    const start = (views: LoginView[]) =>
+      startAccountLogin({
+        request,
+        kind: "codex",
+        again: ID3,
+        onChange: (v) => views.push(v),
+        setTimer: timers.setTimer,
+        clearTimer: timers.clearTimer,
+      });
+    start([]).cancel();
+    const views: LoginView[] = [];
+    start(views);
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin"]);
+    timers.fire(); // the wait runs out
+    await flush();
+    await flush();
+    expect(sent.map((r) => r.type)).toEqual(["account.begin", "account.begin"]);
+    expect(views.at(-1)).toMatchObject({ phase: "waiting", loginId: ID3 });
+  });
+
   test("expired and failed end the wait", async () => {
     for (const state of ["expired", "failed"] as const) {
       const { timers, views } = login({

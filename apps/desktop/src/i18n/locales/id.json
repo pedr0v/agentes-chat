@@ -890,7 +890,9 @@
       "againTitle": "Masuk lagi ke {{account}}",
       "againDoneTitle": "Sudah masuk lagi",
       "againDoneBody": "Ini akun yang sama: agennya dan urutannya tetap seperti semula.",
-      "againFailedTitle": "Akun tidak berhasil masuk lagi"
+      "againFailedTitle": "Akun tidak berhasil masuk lagi",
+      "reconnect": "Hubungkan ulang",
+      "newKeyHint": "Tambahkan kunci baru di Akun AI"
     },
     "updates": {
       "title": "Pembaruan",

@@ -898,7 +898,9 @@
       "againTitle": "Accedi di nuovo a {{account}}",
       "againDoneTitle": "Account di nuovo connesso",
       "againDoneBody": "È lo stesso account: i suoi agenti e il suo posto nell'ordine restano com'erano.",
-      "againFailedTitle": "L'account non è rientrato"
+      "againFailedTitle": "L'account non è rientrato",
+      "reconnect": "Riconnetti",
+      "newKeyHint": "Aggiungi una nuova chiave in Account IA"
     },
     "updates": {
       "title": "Aggiornamenti",

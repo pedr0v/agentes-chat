@@ -2273,6 +2273,12 @@
   "prefs.accounts.againFailedTitle": {
     "value": "The account didn't sign in again"
   },
+  "prefs.accounts.reconnect": {
+    "value": "Reconnect"
+  },
+  "prefs.accounts.newKeyHint": {
+    "value": "Add a new key in AI accounts"
+  },
   "prefs.updates.title": {
     "value": "Updates"
   },

@@ -902,7 +902,9 @@
       "againTitle": "Zaloguj się ponownie do {{account}}",
       "againDoneTitle": "Zalogowano ponownie",
       "againDoneBody": "To to samo konto: jego agenci i miejsce w kolejności zostają bez zmian.",
-      "againFailedTitle": "Konto nie zalogowało się ponownie"
+      "againFailedTitle": "Konto nie zalogowało się ponownie",
+      "reconnect": "Połącz ponownie",
+      "newKeyHint": "Dodaj nowy klucz w Kontach AI"
     },
     "updates": {
       "title": "Aktualizacje",

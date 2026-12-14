@@ -894,7 +894,9 @@
       "againTitle": "Bei {{account}} erneut anmelden",
       "againDoneTitle": "Wieder angemeldet",
       "againDoneBody": "Es ist dasselbe Konto: Seine Agenten und sein Platz in der Reihenfolge bleiben, wie sie waren.",
-      "againFailedTitle": "Das Konto wurde nicht erneut angemeldet"
+      "againFailedTitle": "Das Konto wurde nicht erneut angemeldet",
+      "reconnect": "Neu verbinden",
+      "newKeyHint": "Neuen Schlüssel unter KI-Konten hinterlegen"
     },
     "updates": {
       "title": "Updates",

@@ -186,12 +186,15 @@ export function ToolAccounts({ homes, executors }: { homes: Home[]; executors: C
                 title={accountName(a)}
                 status={a.loggedIn ? planLabel(a.plan) : signedOut}
               >
-                {/* Signed out, the way back in leads: the same account signs in again, never a new one. A key
-                    account takes a new key in AI accounts. */}
+                {/* Signed out, the way back in leads: the same account reconnects, never a new one. A key
+                    account has no sign-in: it says where its new key goes. */}
                 {!a.loggedIn && !a.provider && (
                   <Button size="sm" variant="primary" onClick={() => setAdding({ kind, again: a })}>
-                    {t("aiAccounts.page.signInAgain")}
+                    {t("desktop.prefs.accounts.reconnect")}
                   </Button>
+                )}
+                {!a.loggedIn && a.provider && (
+                  <span className="dk-faint">{t("desktop.prefs.accounts.newKeyHint")}</span>
                 )}
                 <MoreMenu label={t("desktop.common.moreFor", { name: accountName(a) })}>
                   <MenuItem icon="trash" danger onSelect={() => setRemoving(a)}>

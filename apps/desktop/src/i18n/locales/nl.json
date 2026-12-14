@@ -894,7 +894,9 @@
       "againTitle": "Opnieuw inloggen bij {{account}}",
       "againDoneTitle": "Opnieuw ingelogd",
       "againDoneBody": "Het is hetzelfde account: de agenten en de plek in de volgorde blijven zoals ze waren.",
-      "againFailedTitle": "Het account is niet opnieuw ingelogd"
+      "againFailedTitle": "Het account is niet opnieuw ingelogd",
+      "reconnect": "Opnieuw verbinden",
+      "newKeyHint": "Voeg een nieuwe sleutel toe bij AI-accounts"
     },
     "updates": {
       "title": "Updates",

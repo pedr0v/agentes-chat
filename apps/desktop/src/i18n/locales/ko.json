@@ -890,7 +890,9 @@
       "againTitle": "{{account}}에 다시 로그인",
       "againDoneTitle": "다시 로그인했어요",
       "againDoneBody": "같은 계정이에요. 에이전트와 순서는 그대로예요.",
-      "againFailedTitle": "계정에 다시 로그인하지 못했어요"
+      "againFailedTitle": "계정에 다시 로그인하지 못했어요",
+      "reconnect": "다시 연결",
+      "newKeyHint": "AI 계정에서 새 키를 추가하세요"
     },
     "updates": {
       "title": "업데이트",

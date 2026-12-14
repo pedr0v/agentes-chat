@@ -890,7 +890,9 @@
       "againTitle": "{{account}} にもう一度サインイン",
       "againDoneTitle": "もう一度サインインしました",
       "againDoneBody": "同じアカウントです。エージェントも順番も以前のままです。",
-      "againFailedTitle": "アカウントにもう一度サインインできませんでした"
+      "againFailedTitle": "アカウントにもう一度サインインできませんでした",
+      "reconnect": "再接続",
+      "newKeyHint": "AIアカウントで新しいキーを追加してください"
     },
     "updates": {
       "title": "アップデート",
