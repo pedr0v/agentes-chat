@@ -1320,6 +1320,7 @@ export async function wakeAgentUsageWaits(
       code: sql<string | null>`${runState}->'waitingForBrain'->>'code'`,
       executed: sql<number>`coalesce(jsonb_array_length(${agentRuns.transcript}->'interruptedTurn'->'executed'), 0)`,
       cut: sql<string | null>`${agentRuns.transcript}->'interruptedTurn'->>'cause'`,
+      unknown: sql<boolean>`coalesce(${agentRuns.transcript}->'interruptedTurn'->>'knownWhatRan' = 'false', false)`,
       background: agentRuns.background,
       workId: agentRuns.workId,
       since: waitSinceSql,
@@ -1345,7 +1346,9 @@ export async function wakeAgentUsageWaits(
   const rows = found
     .filter((_, i) => theirs?.[i] ?? true)
     .filter(
-      (r) => r.waitId && (USAGE_WAIT_CODES.has(r.code ?? "") || !turnStaysOnItsComputer(Number(r.executed), r.cut)),
+      (r) =>
+        r.waitId &&
+        (USAGE_WAIT_CODES.has(r.code ?? "") || !turnStaysOnItsComputer(Number(r.executed), r.cut, !r.unknown)),
     )
     .map((r) => ({ ...r, since: Number(r.since) }))
     .sort(inLineOrder);
@@ -1370,10 +1373,36 @@ export async function wakeAgentUsageWaits(
 
 /**
  * A cut-off turn only its own computer may finish: tools already ran in it (another brain would redo them), or the
- * plan cut it after it worked, stored with no executed tools when the runner can't name them (a CLI's own tools).
+ * plan cut it after it worked, stored with no executed tools when the runner can't name them (a CLI's own tools), or
+ * an earlier attempt of it did work nobody can list (`knownWhatRan: false`, carried by every later cut: `cutWorkUnknown`).
  */
-export const turnStaysOnItsComputer = (executed: number, cause: string | null | undefined) =>
-  executed > 0 || cause === "plan_limit";
+export const turnStaysOnItsComputer = (
+  executed: number,
+  cause: string | null | undefined,
+  knownWhatRan?: boolean | null,
+) => executed > 0 || cause === "plan_limit" || knownWhatRan === false;
+
+/**
+ * Whether an earlier attempt of the cut-off turn did work nobody can list (`knownWhatRan`): the plan cut it and the
+ * runner said neither that it worked nor what it ran, or the cut was stored before the flag was. That stays so until
+ * the turn finishes, whatever cuts it next (its computer, our server, the plan again): a later attempt's own report
+ * says nothing of the first one's, so the turn never leaves its session. Every rewrite of the cut carries it.
+ */
+export const cutWorkUnknown = (cut: { cause?: string; knownWhatRan?: boolean } | undefined) =>
+  cut?.knownWhatRan === false || (cut?.cause === "plan_limit" && cut.knownWhatRan !== true);
+
+/**
+ * Whether a run may go on with the next account of its order (ADR 0041 §6, amended 2026-12-14) though its last turn was
+ * cut off: a turn its plan's limit cut can only move at the account's limit, and only if we know what already ran.
+ * The next account shares the disk but starts a fresh session. No other move can take over work from a cut turn.
+ */
+export const cutTurnMayMoveAccount = (
+  cut: { executed: readonly string[]; cause?: string; knownWhatRan?: boolean } | undefined,
+  move: "limit" | "line" | "extra" | "busy" | "signed_out" | "not_shared",
+) =>
+  cut?.cause === "plan_limit"
+    ? move === "limit" && cut.knownWhatRan === true
+    : !turnStaysOnItsComputer(cut?.executed.length ?? 0, cut?.cause, cut?.knownWhatRan);
 
 /**
  * Agents with a run waiting on one of these accounts: one it moved to at its plan's limit (`Transcript.accountMove`),

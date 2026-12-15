@@ -533,6 +533,8 @@ import { slowMarks, type TurnTrace, turnRecorder } from "./turn-trace";
 import {
   budgetUsedPercent,
   continuesPastPlan,
+  cutTurnMayMoveAccount,
+  cutWorkUnknown,
   isLongWork,
   joinUsageNote,
   LINE_SAFETY_MS,
@@ -1060,6 +1062,11 @@ export interface Transcript {
     drops: number;
     early?: number;
     cause?: "restart" | "plan_limit";
+    /**
+     * Persisted for a plan cut: only a known cut may move to a fresh account session on a later claim. `false` is
+     * carried by every later rewrite of the cut (its computer, our server, the plan again) until the turn finishes.
+     */
+    knownWhatRan?: boolean;
   };
   /** What the computer brain's turn under way was asked: a turn cut by a crash is sent again with it. */
   turnPrompt?: string;
@@ -3929,7 +3936,7 @@ async function executeRunInner(
           )
         : null;
     const cut = transcript.interruptedTurn;
-    const stays = turnStaysOnItsComputer(cut?.executed.length ?? 0, cut?.cause);
+    const stays = turnStaysOnItsComputer(cut?.executed.length ?? 0, cut?.cause, cut?.knownWhatRan);
     if (there && (stays || !there.unavailable || !NO_AI_CODES.has(there.unavailable.code))) brainPlan = there;
     else {
       const fresh = Bun.randomUUIDv7();
@@ -4448,7 +4455,10 @@ async function executeRunInner(
     const session = plan.session?.id;
     if (plan.kind === "model" || !session || notedFor === session) return;
     const done = await doneInRun();
-    if (run.turns === 0 && done.length === 0) return;
+    // A turn its plan cut after it worked did something, though its CLI's own tools aren't steps of the run: its
+    // prompt (`interruptedTurnPrompt`) names what they ran.
+    const cut = (transcript as Transcript).interruptedTurn?.cause === "plan_limit";
+    if (run.turns === 0 && done.length === 0 && !cut) return;
     notedFor = session;
     // A note an earlier move left on a prompt that never went through is replaced: never two of them stacked.
     const before = nextPrompt?.startsWith(MOVED_NOTE_HEAD)
@@ -4509,8 +4519,8 @@ async function executeRunInner(
    * At its plan's limit the run goes on with the next account of the workspace's order (ADR 0041 §6), in a fresh
    * session there with the conversation so far, quietly: the reply goes on, so no line in the chat, which would also
    * end the run's working row in the apps (a message of the run reads as its reply). The run's details and Atividade
-   * show it (`Transcript.accountSwitch`). Never a turn the plan cut after it worked (`turnStaysOnItsComputer`: a fresh
-   * session can't see what it did there), nor a spilled run. `room`: long work also needs the next account under the
+   * show it (`Transcript.accountSwitch`). A cut turn moves only at its limit and if it can tell the next session what
+   * ran (`cutTurnMayMoveAccount`); a spilled run never moves. `room`: long work also needs the next account under the
    * pause line. `cause`: what moved it (the plan's limit, the pause line or the paid extra usage it would go into).
    * What `nextAccountPlan` found; null where no move is looked for.
    */
@@ -4523,7 +4533,7 @@ async function executeRunInner(
     const home = plan.account;
     const homeMachine = plan.session?.machineId;
     if (plan.kind === "model" || t.spill) return null;
-    if (turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause)) return null;
+    if (!cutTurnMayMoveAccount(t.interruptedTurn, cause)) return null;
     const homeId = home?.id ?? OWN_SIGN_IN;
     const prev = t.accountMove;
     const own = prev?.from ?? homeId;
@@ -4622,7 +4632,11 @@ async function executeRunInner(
       plan.session?.codeSession ||
       isRightHand(agent) ||
       transcript.spill ||
-      turnStaysOnItsComputer(transcript.interruptedTurn?.executed.length ?? 0, transcript.interruptedTurn?.cause)
+      turnStaysOnItsComputer(
+        transcript.interruptedTurn?.executed.length ?? 0,
+        transcript.interruptedTurn?.cause,
+        transcript.interruptedTurn?.knownWhatRan,
+      )
     )
       return false;
     if ((await agentRepositoryList(db, run.orgId, agent.id)).length > 0) return false;
@@ -4735,7 +4749,11 @@ async function executeRunInner(
       if (back) return "back";
     }
     // Only the computer that cut the turn may finish it, so the run waits for it.
-    const onlyThisComputer = turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause);
+    const onlyThisComputer = turnStaysOnItsComputer(
+      t.interruptedTurn?.executed.length ?? 0,
+      t.interruptedTurn?.cause,
+      t.interruptedTurn?.knownWhatRan,
+    );
     // The team's right hand on a plan (ADR 0137 §7, amended 2026-11-15): with no next account of the person it answers
     // (above), the workspace's key takes the turn over when it can (its reply gets one line saying so); else one line
     // says why. Only waiting its turn for room stays a wait.
@@ -5329,6 +5347,8 @@ async function executeRunInner(
       drops: (prev?.drops ?? 0) + (serverStop || early ? 0 : 1),
       ...(earlyDrops > 0 ? { early: earlyDrops } : {}),
       ...(serverStop ? { cause: "restart" as const } : {}),
+      // An earlier attempt's unlisted work outlives the drop: the turn still never leaves its session.
+      ...(cutWorkUnknown(prev) ? { knownWhatRan: false } : {}),
     };
     const waitId = Bun.randomUUIDv7();
     t.waitingForBrain = { kind: from, machineId, code: "machine_dropped", waitId, at: Date.now() };
@@ -6067,6 +6087,7 @@ async function executeRunInner(
       const cut = turnStaysOnItsComputer(
         transcript.interruptedTurn?.executed.length ?? 0,
         transcript.interruptedTurn?.cause,
+        transcript.interruptedTurn?.knownWhatRan,
       );
       if (pause?.source === "plan" && moved && !cut) {
         triedThisClaim.delete(moved.from);
@@ -6883,8 +6904,11 @@ async function executeRunInner(
               run.channelId,
             ).catch(() => {});
           // The plan refused the rest of a turn that worked (the runner says so; an older one is taken as having
-          // worked): never ended there nor handed to the API, which can't see what it did. It waits for the plan and
-          // the same session finishes the turn.
+          // worked): never ended there nor handed to the API, which can't see what it did. The next account of the
+          // order on the same computer finishes it (ADR 0041 §6, amended 2026-12-14), in a fresh session told what the
+          // turn already ran, with the same disk under it. With none free, the agent pinned to its account, or a runner
+          // from before that says neither that it worked nor what it ran (a fresh session couldn't be told what not to
+          // repeat, and a push or a send would run twice), it waits for the plan and the same session finishes the turn.
           if (
             machineId &&
             error instanceof BrainFailure &&
@@ -6892,14 +6916,41 @@ async function executeRunInner(
             (error.worked !== false || executed.length > 0)
           ) {
             const prev = transcript.interruptedTurn;
-            transcript.interruptedTurn = {
+            // A later attempt's report can't account for unreported work from an earlier attempt of this turn.
+            const knownWhatRan = !cutWorkUnknown(prev) && (error.worked !== undefined || executed.length > 0);
+            const cut: NonNullable<Transcript["interruptedTurn"]> = {
               prompt: prev?.prompt ?? prompt,
               executed: [...new Set([...(prev?.executed ?? []), ...executed.map((c) => c.label)])],
               drops: prev?.drops ?? 0,
               ...(prev?.early ? { early: prev.early } : {}),
               cause: "plan_limit",
+              knownWhatRan,
             };
-            return waitForUsage({ code: "plan_limit", message: error.message, ...(await refusalOf(machineId, error)) });
+            transcript.interruptedTurn = cut;
+            const refusal = await refusalOf(machineId, error);
+            // One model's own limit isn't the account's: another account would hit the same one.
+            const next = refusal.scope
+              ? null
+              : await (async () => {
+                  const before = nextPrompt;
+                  nextPrompt = interruptedTurnPrompt(cut);
+                  const found = await moveToNextAccount("limit", (await longNow()) ? underTheLine : undefined);
+                  if (!found?.plan) nextPrompt = before;
+                  return found;
+                })();
+            if (next?.plan) continue;
+            // Every account of the order at its limit: woken at the first reset of them, which takes the turn then.
+            const all = next && next.chain > 1 ? next : null;
+            const resetsAt = [refusal.resetsAt, all?.resetsAt]
+              .filter((at): at is string => Boolean(at))
+              .sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+            return waitForUsage({
+              code: "plan_limit",
+              message: error.message,
+              ...refusal,
+              ...(resetsAt ? { resetsAt } : {}),
+              ...(all ? { chain: all.chain } : {}),
+            });
           }
           // The right hand's CLI killed at a tool of its own (ADR 0137 §4): nothing of that turn is posted, only its
           // DM's line (`brainUnavailable`), whatever it did through the bridge before.
