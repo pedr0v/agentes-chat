@@ -1818,6 +1818,18 @@
     "deviceDoingFor": "{{person}}을(를) 위해 {{doing}}",
     "deviceFor": "{{person}}을(를) 위해"
   },
+  "downloads": {
+    "started": "다운로드를 시작했어요",
+    "savedIn": "{{folder}}에 저장했어요",
+    "saved": "저장했어요",
+    "open": "열기",
+    "reveal": {
+      "mac": "Finder에서 보기",
+      "windows": "탐색기에서 보기",
+      "linux": "폴더에서 보기"
+    },
+    "gone": "그 파일이 더 이상 없어요"
+  },
   "island": {
     "label": "새 알림",
     "expand": "알림 보기",

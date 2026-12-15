@@ -56,6 +56,7 @@ import {
   inDesktopApp,
 } from "./lib/desktop";
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
+import { sayDownloads } from "./lib/downloads";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
 import { pageScrollReset } from "./lib/page-scroll";
@@ -152,6 +153,8 @@ trackInput();
 // Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
 const toasts = createToastStore();
+// A download says it started (a browser) or where it was saved, with Open and Show in Finder (the desktop app).
+sayDownloads(i18n, toasts);
 // The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
 installSounds();
 // The app icon this device picked (ADR 0179): the tab's, or the desktop app's Dock.

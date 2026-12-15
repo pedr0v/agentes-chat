@@ -281,6 +281,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "appIcon.hintMac",
     "desktop.prefs.updates.",
     "desktop.server.reveal",
+    // A download's "Show in Finder" shows only in the Mac's desktop app (downloads.ts, by platform).
+    "downloads.reveal.mac",
     // The install guide: the Mac's steps and its Finder scenes show only in the Mac guide, and the download page's
     // "why it asks" for the Mac only when the Mac is picked.
     "install.mac.",

@@ -80,6 +80,13 @@ objc2 = "0.6"
 # The window buttons placed again the moment AppKit moves them (main_window.rs `follow_lights`).
 block2 = "0.6"
 
+# Trusted initiator from the WKDownload callback of the Wry instance Tauri already uses.
+wry = { version = "0.57.4", default-features = false }
+
+# WKDownload completion needs the chosen destination and initiating origin; see vendor/README.md.
+[patch.crates-io]
+wry = { path = "vendor/wry" }
+
 [profile.release]
 codegen-units = 1
 lto = true

@@ -2118,6 +2118,21 @@ export const en = {
     deviceDoingFor: "{{doing}} for {{person}}",
     deviceFor: "For {{person}}",
   },
+  // A file the person downloaded (lib/downloads.ts): the browser says it started; the desktop app says where it was
+  // saved, with Open (the file in its app) and Show in Finder (its folder, the file selected; each system's name).
+  downloads: {
+    started: "Download started",
+    savedIn: "Saved in {{folder}}",
+    saved: "Saved",
+    open: "Open",
+    reveal: {
+      mac: "Show in Finder",
+      windows: "Show in Explorer",
+      linux: "Show in folder",
+    },
+    /** Open or Show on a file that was moved or deleted since. */
+    gone: "That file isn't there anymore",
+  },
   // The island at the top of the screen (ADR 0071 §9): what reaches me while the app is open.
   island: {
     label: "New notifications",

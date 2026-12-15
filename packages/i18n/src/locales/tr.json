@@ -1889,6 +1889,18 @@
     "deviceDoingFor": "{{person}} için {{doing}}",
     "deviceFor": "{{person}} için"
   },
+  "downloads": {
+    "started": "İndirme başladı",
+    "savedIn": "{{folder}} klasörüne kaydedildi",
+    "saved": "Kaydedildi",
+    "open": "Aç",
+    "reveal": {
+      "mac": "Finder’da göster",
+      "windows": "Gezgin’de göster",
+      "linux": "Klasörde göster"
+    },
+    "gone": "Bu dosya artık orada değil"
+  },
   "island": {
     "label": "Yeni bildirimler",
     "expand": "Bildirimleri göster",

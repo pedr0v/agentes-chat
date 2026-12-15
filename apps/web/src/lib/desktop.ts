@@ -482,6 +482,11 @@ export const thisMac = {
   otherServer: () => invoke<unknown>({ kind: "servers" }),
   /** The folder where the server the app runs here keeps its files, in Finder or the file manager. */
   revealFiles: () => invoke<unknown>({ kind: "files" }),
+  /** The page shows the app's downloads in a toast (apps/desktop downloads.rs); apps from before refuse it. */
+  showDownloads: () => invoke<unknown>({ kind: "downloads" }),
+  /** One of this page's downloads, by the number the app gave it (never a path): opened in its app, or shown. */
+  openDownload: (id: number) => invoke<unknown>({ kind: "openDownload", id }),
+  revealDownload: (id: number) => invoke<unknown>({ kind: "revealDownload", id }),
   /** The other servers' workspaces, as the app read them with each one's session (ADR 0154). */
   workspaces: () => invoke<{ servers: DesktopServerWorkspaces[] }>({ kind: "workspaces" }).then((r) => r.servers),
   /**

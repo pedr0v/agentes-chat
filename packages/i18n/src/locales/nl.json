@@ -1890,6 +1890,18 @@
     "deviceDoingFor": "{{doing}} voor {{person}}",
     "deviceFor": "Voor {{person}}"
   },
+  "downloads": {
+    "started": "Download gestart",
+    "savedIn": "Opgeslagen in {{folder}}",
+    "saved": "Opgeslagen",
+    "open": "Openen",
+    "reveal": {
+      "mac": "Toon in Finder",
+      "windows": "Toon in Verkenner",
+      "linux": "Toon in map"
+    },
+    "gone": "Dat bestand is er niet meer"
+  },
   "island": {
     "label": "Nieuwe meldingen",
     "expand": "Meldingen tonen",

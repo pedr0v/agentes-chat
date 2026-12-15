@@ -2035,6 +2035,18 @@ export const ptBR = {
     deviceDoingFor: "{{doing}} para {{person}}",
     deviceFor: "Para {{person}}",
   },
+  downloads: {
+    started: "Download iniciado",
+    savedIn: "Salvo em {{folder}}",
+    saved: "Salvo",
+    open: "Abrir",
+    reveal: {
+      mac: "Mostrar no Finder",
+      windows: "Mostrar no Explorador",
+      linux: "Mostrar na pasta",
+    },
+    gone: "Esse arquivo não está mais lá",
+  },
   // The island at the top of the screen (ADR 0071 §9): what reaches me while the app is open.
   island: {
     label: "Notificações novas",

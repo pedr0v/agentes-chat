@@ -2035,6 +2035,18 @@
     "deviceDoingFor": "{{doing}} dla: {{person}}",
     "deviceFor": "Dla: {{person}}"
   },
+  "downloads": {
+    "started": "Pobieranie rozpoczęte",
+    "savedIn": "Zapisano w {{folder}}",
+    "saved": "Zapisano",
+    "open": "Otwórz",
+    "reveal": {
+      "mac": "Pokaż w Finderze",
+      "windows": "Pokaż w Eksploratorze",
+      "linux": "Pokaż w folderze"
+    },
+    "gone": "Tego pliku już tam nie ma"
+  },
   "island": {
     "label": "Nowe powiadomienia",
     "expand": "Pokaż powiadomienia",

@@ -1818,6 +1818,18 @@
     "deviceDoingFor": "{{person}}のために{{doing}}",
     "deviceFor": "{{person}}のため"
   },
+  "downloads": {
+    "started": "ダウンロードを開始しました",
+    "savedIn": "{{folder}} に保存しました",
+    "saved": "保存しました",
+    "open": "開く",
+    "reveal": {
+      "mac": "Finder で表示",
+      "windows": "エクスプローラーで表示",
+      "linux": "フォルダで表示"
+    },
+    "gone": "そのファイルはもうありません"
+  },
   "island": {
     "label": "新しい通知",
     "expand": "通知を表示",
